@@ -1,0 +1,54 @@
+# orgnotes — Docker Compose with Traefik reverse proxy + automatic TLS
+#
+# Before starting:
+#   1. Replace notes.example.com with your domain in the Traefik labels below.
+#   2. Replace you@example.com with your email for Let's Encrypt notifications.
+#   3. Ensure ports 80 and 443 are open in your firewall.
+#
+# Then run: docker compose up -d
+
+services:
+
+  traefik:
+    image: traefik:v3.0
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      # Redirect all HTTP → HTTPS
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      # Automatic TLS via Let's Encrypt
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.email=you@example.com
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+
+  orgnotes:
+    build: .
+    image: orgnotes:latest
+    restart: unless-stopped
+    volumes:
+      - notes:/notes
+    command: ["--addr", ":8080", "--dir", "/notes"]
+    labels:
+      - traefik.enable=true
+      # ── Change this to your domain ──────────────────────────────────────
+      - traefik.http.routers.orgnotes.rule=Host(`notes.example.com`)
+      - traefik.http.routers.orgnotes.entrypoints=websecure
+      - traefik.http.routers.orgnotes.tls.certresolver=letsencrypt
+      - traefik.http.services.orgnotes.loadbalancer.server.port=8080
+      # Raise body limit to 10 MB for large notes
+      - traefik.http.middlewares.orgnotes-limit.buffering.maxRequestBodyBytes=10485760
+      - traefik.http.routers.orgnotes.middlewares=orgnotes-limit
+
+volumes:
+  notes:
+  letsencrypt:

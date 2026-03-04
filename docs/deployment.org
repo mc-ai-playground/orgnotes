@@ -1,0 +1,188 @@
+#+TITLE: orgnotes — Deployment Guide
+
+* Overview
+
+orgnotes is a single static binary that speaks plain HTTP on =:8080= by default.
+The recommended production setup is to run it behind a reverse proxy that handles
+TLS termination. The app uses only relative URLs internally so no domain
+configuration is required.
+
+** General reverse proxy notes
+
+- *Client body size* — the =/api/save= endpoint POSTs the full note body.
+  Raise your proxy's limit to at least *10 MB* to avoid 413 errors on large notes.
+- *Timeouts* — =/api/preview= may invoke pandoc, which can be slow on first run.
+  Set your proxy's read/response timeout to at least *60 s*.
+- *WebSockets* — not used; no special proxy configuration needed.
+- *Subpath deployment* — not currently supported. Deploy at the root of a
+  (sub)domain (=https://notes.example.com/=, not =https://example.com/notes/=).
+
+-----
+
+* Docker
+
+A =Dockerfile= and =docker-compose.yml= are provided at the project root.
+
+** Building the image
+
+#+BEGIN_SRC bash
+docker build -t orgnotes:latest .
+#+END_SRC
+
+The image is built in two stages:
+
+1. =golang:1.21-alpine= compiles a fully static binary.
+2. The final image is based on =scratch= (empty), containing only the binary.
+   The result is a ~10 MB image with no shell or OS overhead.
+
+** Running standalone
+
+#+BEGIN_SRC bash
+docker run -d \
+  --name orgnotes \
+  -p 8080:8080 \
+  -v /path/to/your/notes:/notes \
+  orgnotes:latest --addr :8080 --dir /notes
+#+END_SRC
+
+** Running with Docker Compose
+
+#+BEGIN_SRC bash
+docker compose up -d
+#+END_SRC
+
+Edit =docker-compose.yml= to set your notes volume path and desired port before
+starting. See the file for all available options.
+
+-----
+
+* Traefik
+
+The =docker-compose.yml= includes a full Traefik setup with automatic Let's
+Encrypt TLS. To use it:
+
+1. Set your domain in the Traefik labels:
+   #+BEGIN_SRC yaml
+   - traefik.http.routers.orgnotes.rule=Host(`notes.example.com`)
+   #+END_SRC
+
+2. Set your email for Let's Encrypt:
+   #+BEGIN_SRC yaml
+   - --certificatesresolvers.letsencrypt.acme.email=you@example.com
+   #+END_SRC
+
+3. Ensure ports *80* and *443* are open in your firewall. Let's Encrypt requires
+   port 80 for the initial HTTP challenge before redirecting all traffic to HTTPS.
+
+4. Start:
+   #+BEGIN_SRC bash
+   docker compose up -d
+   #+END_SRC
+
+The =letsencrypt= Docker volume persists your certificate so it survives container
+restarts. HTTP traffic is automatically redirected to HTTPS.
+
+-----
+
+* nginx
+
+Run orgnotes as a local service (systemd, runit, etc.) on =127.0.0.1:8080=,
+then proxy it with nginx.
+
+#+BEGIN_SRC nginx
+server {
+    listen 443 ssl;
+    server_name notes.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/notes.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/notes.example.com/privkey.pem;
+
+    # Raise limit for large notes
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass         http://127.0.0.1:8080;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        # Allow time for pandoc rendering
+        proxy_read_timeout 60s;
+    }
+}
+
+# Redirect HTTP → HTTPS
+server {
+    listen 80;
+    server_name notes.example.com;
+    return 301 https://$host$request_uri;
+}
+#+END_SRC
+
+Obtain a certificate with [[https://certbot.eff.org/][Certbot]]:
+
+#+BEGIN_SRC bash
+sudo certbot --nginx -d notes.example.com
+#+END_SRC
+
+-----
+
+* Caddy
+
+Caddy obtains and renews TLS certificates automatically — no Certbot needed.
+
+#+BEGIN_SRC caddy
+notes.example.com {
+    reverse_proxy localhost:8080 {
+        transport http {
+            response_header_timeout 60s
+        }
+    }
+
+    request_body {
+        max_size 10MB
+    }
+}
+#+END_SRC
+
+Start Caddy:
+
+#+BEGIN_SRC bash
+caddy run --config Caddyfile
+# or as a service:
+sudo systemctl reload caddy
+#+END_SRC
+
+-----
+
+* systemd (bare metal / VM)
+
+To run orgnotes as a system service without Docker:
+
+#+BEGIN_SRC ini
+[Unit]
+Description=orgnotes
+After=network.target
+
+[Service]
+Type=simple
+User=orgnotes
+ExecStart=/usr/local/bin/orgnotes --addr 127.0.0.1:8080 --dir /var/lib/orgnotes/notes
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+#+END_SRC
+
+Install and enable:
+
+#+BEGIN_SRC bash
+sudo useradd -r -s /bin/false orgnotes
+sudo mkdir -p /var/lib/orgnotes/notes
+sudo chown orgnotes: /var/lib/orgnotes/notes
+sudo cp orgnotes /usr/local/bin/orgnotes
+sudo cp orgnotes.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now orgnotes
+#+END_SRC
