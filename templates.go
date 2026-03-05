@@ -396,9 +396,8 @@ document.addEventListener('click', function(e) {
 });
 
 // ── Dirty-navigation guard ────────────────────────────────────────────────
-// Intercept any in-app link click while dirty or while a save is in flight.
-// Wait for the save to complete, then navigate to the (possibly updated) URL.
 document.addEventListener('click', function(e) {
+  if (typeof isDirty === 'undefined') return; // not on edit page
   if (!isDirty && !isSaving) return;
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   var anchor = e.target.closest('a[href]');
