@@ -1124,6 +1124,19 @@ function wsConnect(slug) {
         });
         renderRemoteCursors();
         break;
+      case 'slug-changed':
+        var newSlug = env.payload.slug;
+        var newTitle = env.payload.title;
+        if (!newSlug || newSlug === NOTE_SLUG) break;
+        NOTE_SLUG = newSlug;
+        history.replaceState(null, '', '/edit/' + newSlug + (previewOn ? '#preview' : ''));
+        var vl = document.getElementById('viewLink');
+        if (vl) vl.href = '/note/' + newSlug;
+        document.getElementById('toolbarTitle').textContent = newTitle || document.getElementById('toolbarTitle').textContent;
+        // Reconnect WS to new slug room (server already re-registered the room,
+        // but future reconnects need the right slug)
+        if (ws) ws._orgnotes_slug = newSlug;
+        break;
       case 'sync':
         // Late joiner receives current document text from server.
         if (env.payload && env.payload.text && !editor.value.trim()) {

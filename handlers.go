@@ -144,16 +144,23 @@ func (s *server) handleSave(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt: time.Now(),
 	}
 
-	// On subsequent saves, reload CreatedAt from the existing file
+	// On subsequent saves, load existing note to preserve CreatedAt and capture old slug.
+	oldSlugStr := ""
 	if req.ID != "" {
 		if existing, err := loadNote(req.ID); err == nil {
 			n.CreatedAt = existing.CreatedAt
+			oldSlugStr = existing.Slug
 		}
 	}
 
 	if err := saveNote(n, req.ID); err != nil {
 		jsonErr(w, "failed to save: "+err.Error())
 		return
+	}
+
+	// If the slug changed, notify all WebSocket sessions so they update their URL.
+	if oldSlugStr != "" && oldSlugStr != n.Slug {
+		globalHub.NotifySlugChange(oldSlugStr, n.Slug, n.Title)
 	}
 
 	_ = json.NewEncoder(w).Encode(map[string]string{

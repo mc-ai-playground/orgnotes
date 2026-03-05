@@ -34,13 +34,14 @@ type Session struct {
 
 // MsgType constants for the JSON envelope exchanged over WebSocket.
 const (
-	MsgTypeInit      = "init"      // server → client: session identity
-	MsgTypeAwareness = "awareness" // server → client: presence list
-	MsgTypeCursor    = "cursor"    // bidirectional: cursor position
-	MsgTypeOp        = "op"        // bidirectional: OT operation
-	MsgTypeSync      = "sync"      // server → client: full doc on join
-	MsgTypeUpdate    = "update"    // client → server: plain-text snapshot
-	MsgTypePing      = "ping"      // client → server keepalive
+	MsgTypeInit        = "init"         // server → client: session identity
+	MsgTypeAwareness   = "awareness"    // server → client: presence list
+	MsgTypeCursor      = "cursor"       // bidirectional: cursor position
+	MsgTypeOp          = "op"           // bidirectional: OT operation
+	MsgTypeSync        = "sync"         // server → client: full doc on join
+	MsgTypeUpdate      = "update"       // client → server: plain-text snapshot
+	MsgTypeSlugChanged = "slug-changed" // server → client: note was renamed
+	MsgTypePing        = "ping"         // client → server keepalive
 )
 
 // Envelope is the JSON wrapper for all WebSocket messages.
@@ -205,6 +206,33 @@ func (h *Hub) drop(slug string) {
 	h.mu.Lock()
 	delete(h.rooms, slug)
 	h.mu.Unlock()
+}
+
+// NotifySlugChange broadcasts a slug-changed message to all sessions in the
+// old room, then re-registers the room under the new slug so existing
+// connections continue to work. Called by the HTTP save handler on rename.
+func (h *Hub) NotifySlugChange(oldSlug, newSlug, newTitle string) {
+	if oldSlug == newSlug {
+		return
+	}
+	h.mu.Lock()
+	room, ok := h.rooms[oldSlug]
+	if ok {
+		delete(h.rooms, oldSlug)
+		room.slug = newSlug
+		h.rooms[newSlug] = room
+	}
+	h.mu.Unlock()
+
+	if !ok {
+		return // no active room, nothing to notify
+	}
+
+	msg := marshalEnvelope(MsgTypeSlugChanged, "server", map[string]string{
+		"slug":  newSlug,
+		"title": newTitle,
+	})
+	room.broadcast(msg, "") // send to everyone including the renaming client
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
