@@ -27,6 +27,7 @@ var cursorColors = []string{
 type Session struct {
 	ID    string // random hex, stable for the browser tab
 	Color string // assigned cursor colour
+	Name  string // display name set by the client
 	send  chan []byte
 }
 
@@ -41,6 +42,7 @@ const (
 	MsgTypeSync        = "sync"         // server → client: full doc on join
 	MsgTypeUpdate      = "update"       // client → server: plain-text snapshot
 	MsgTypeSlugChanged = "slug-changed" // server → client: note was renamed
+	MsgTypeSetName     = "set-name"     // client → server: set display name
 	MsgTypePing        = "ping"         // client → server keepalive
 )
 
@@ -172,12 +174,20 @@ func (r *Room) awareness() []map[string]string {
 		out = append(out, map[string]string{
 			"id":    s.ID,
 			"color": s.Color,
+			"name":  s.Name,
 		})
 	}
 	return out
 }
 
-// ─── Hub ─────────────────────────────────────────────────────────────────────
+// setName updates the display name for a session.
+func (r *Room) setName(sessionID, name string) {
+	r.mu.Lock()
+	if s, ok := r.sessions[sessionID]; ok {
+		s.Name = name
+	}
+	r.mu.Unlock()
+}
 
 // Hub manages all rooms.
 type Hub struct {

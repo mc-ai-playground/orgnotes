@@ -544,6 +544,42 @@ const editTpl = `{{define "edit"}}
   z-index: 999;
 }
 
+/* ── Own identity widget ── */
+.my-identity {
+  display: flex; align-items: center; gap: .3rem;
+  cursor: pointer; position: relative;
+  padding: .1rem .3rem; border-radius: 3px;
+  transition: background .15s;
+}
+.my-identity:hover { background: rgba(255,255,255,.06); }
+html.light .my-identity:hover { background: rgba(0,0,0,.06); }
+.my-dot { opacity: 1; flex-shrink: 0; }
+#my-name-label {
+  font-size: .7rem; color: var(--dim); white-space: nowrap;
+  max-width: 80px; overflow: hidden; text-overflow: ellipsis;
+}
+/* Name editor popover */
+#name-popover {
+  display: none; position: absolute; top: calc(100% + 6px); right: 0;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.35);
+  padding: .6rem .7rem; z-index: 1000; min-width: 180px;
+}
+#name-popover.open { display: flex; gap: .4rem; align-items: center; }
+#name-input {
+  flex: 1; background: var(--bg); color: var(--text);
+  border: 1px solid var(--border); border-radius: 3px;
+  padding: .25rem .5rem; font-family: var(--mono); font-size: .8rem;
+  outline: none;
+}
+#name-input:focus { border-color: var(--accent); }
+#name-save {
+  background: var(--accent); color: #1a1400; border: none;
+  border-radius: 3px; padding: .25rem .5rem; font-size: .75rem;
+  cursor: pointer; font-family: var(--mono); white-space: nowrap;
+}
+#name-save:hover { opacity: .85; }
+
 /* ── Remote cursors ── */
 .r-caret {
   display: inline-block;
@@ -586,6 +622,14 @@ const editTpl = `{{define "edit"}}
       <span class="toolbar-title" id="toolbarTitle">{{if .Note.ID}}{{.Note.Title}}{{else}}New Note{{end}}</span>
       <span class="save-status saved" id="saveStatus">saved</span>
       <div id="presence"></div>
+      <div id="my-identity" class="my-identity" title="Your name (click to change)">
+        <span id="my-dot" class="presence-dot my-dot"></span>
+        <span id="my-name-label"></span>
+        <div id="name-popover">
+          <input id="name-input" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Your name">
+          <button id="name-save">OK</button>
+        </div>
+      </div>
       <button class="tb-btn" id="previewToggle" onclick="togglePreview()">Preview</button>
       {{if .Note.ID}}
       <a class="tb-btn" href="/note/{{.Note.Slug}}" id="viewLink">View</a>
@@ -623,6 +667,38 @@ var previewOn = (function() {
 var previewTimer, saveTimer;
 var isDirty = false;
 var myID = null, myColor = null;
+
+// ─── Session identity ─────────────────────────────────────────────────────
+var ADJECTIVES = ['amber','azure','bold','brave','calm','clear','cool','crisp',
+  'dawn','deep','epic','fast','firm','free','gold','good','grey','hazy','idle',
+  'jade','keen','kind','last','lean','lone','lost','loud','mint','neat','nice',
+  'nimble','noble','odd','pale','pink','pure','quick','rare','rich','rosy',
+  'ruby','sage','salt','sharp','silk','slim','slow','soft','sole','star','steel',
+  'still','sure','teal','thin','true','vast','warm','wild','wise','zeal'];
+var NOUNS = ['ant','ape','arc','ash','bat','bay','bee','bolt','buck','bull',
+  'cat','cod','colt','crow','dart','deer','dove','duck','eagle','elk','fawn',
+  'fin','fish','flea','flock','fly','foal','fox','frog','gale','gem','gnat',
+  'hawk','haze','hen','hive','hog','hull','ibis','jade','jay','kite','lamb',
+  'lark','leaf','lion','lynx','mink','mole','moth','newt','node','owl','ox',
+  'path','peak','pike','pine','pond','pony','puma','quail','ram','ray','reed',
+  'reef','rook','rose','rune','sail','seal','seed','shark','shell','shrew',
+  'silk','slug','snail','sole','sparrow','stag','stem','stork','swan','swift',
+  'toad','vale','vole','wasp','wave','weasel','wolf','wren','yak','zephyr'];
+
+function randomName() {
+  var a = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)];
+  var n = NOUNS[Math.floor(Math.random() * NOUNS.length)];
+  return a.charAt(0).toUpperCase() + a.slice(1) + ' ' +
+         n.charAt(0).toUpperCase() + n.slice(1);
+}
+
+var myName = (function() {
+  var stored = localStorage.getItem('orgnotes-name');
+  if (stored && stored.trim()) return stored.trim();
+  var name = randomName();
+  localStorage.setItem('orgnotes-name', name);
+  return name;
+}());
 var ws = null, wsReady = false;
 
 // ─── DOM refs ────────────────────────────────────────────────────────────
@@ -1262,6 +1338,9 @@ function wsConnect(slug) {
       case 'init':
         myID    = env.payload.id;
         myColor = env.payload.color;
+        // Immediately tell the server our display name
+        wsSend({type:'set-name', payload:{name: myName}});
+        updateMyIdentityWidget();
         break;
       case 'awareness':
         var sessions = env.payload.sessions||[];
@@ -1271,7 +1350,8 @@ function wsConnect(slug) {
           remoteCursors[s.id] = {
             pos:   existing ? existing.pos : -1,
             color: s.color,
-            name:  friendlyName(s.color),
+            // Use the real name from the server; fall back to colour-name
+            name:  (s.name && s.name.trim()) ? s.name : friendlyName(s.color),
             idle:  existing ? existing.idle : false,
           };
         });
@@ -1391,6 +1471,61 @@ function sendSnapshot() {
 editor.addEventListener('input',   onActivity);
 editor.addEventListener('keydown', onActivity);
 
+// ─── Identity widget ───────────────────────────────────────────────────────
+function updateMyIdentityWidget() {
+  var dot = document.getElementById('my-dot');
+  var label = document.getElementById('my-name-label');
+  if (dot && myColor) dot.style.background = myColor;
+  if (label) label.textContent = myName;
+}
+
+(function() {
+  var identity = document.getElementById('my-identity');
+  var popover  = document.getElementById('name-popover');
+  var input    = document.getElementById('name-input');
+  var saveBtn  = document.getElementById('name-save');
+  if (!identity || !popover || !input) return;
+
+  // Show name in label immediately (before WS connects)
+  updateMyIdentityWidget();
+
+  function openPopover() {
+    input.value = myName;
+    popover.classList.add('open');
+    input.focus();
+    input.select();
+  }
+  function closePopover() { popover.classList.remove('open'); }
+
+  function saveName() {
+    var name = input.value.trim().slice(0, 32);
+    if (!name) { closePopover(); return; }
+    myName = name;
+    localStorage.setItem('orgnotes-name', myName);
+    updateMyIdentityWidget();
+    closePopover();
+    // Notify server so other clients see the updated name immediately
+    if (ws && wsReady) wsSend({type:'set-name', payload:{name: myName}});
+  }
+
+  identity.addEventListener('click', function(e) {
+    if (popover.classList.contains('open')) return;
+    e.stopPropagation();
+    openPopover();
+  });
+  saveBtn.addEventListener('click', function(e) { e.stopPropagation(); saveName(); });
+  input.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); saveName(); }
+    if (e.key === 'Escape') { e.stopPropagation(); closePopover(); }
+  });
+  // Close on outside click
+  document.addEventListener('click', function(e) {
+    if (popover.classList.contains('open') && !popover.contains(e.target)) {
+      closePopover();
+    }
+  });
+}());
+
 // ─── Presence dots ─────────────────────────────────────────────────────────
 function renderPresence(cursors) {
   var el = document.getElementById('presence');
@@ -1400,7 +1535,7 @@ function renderPresence(cursors) {
     var dot=document.createElement('span');
     dot.className='presence-dot';
     dot.style.background=c.color;
-    dot.title='Another editor';
+    dot.title=c.name || 'Another editor';
     el.appendChild(dot);
   });
 }

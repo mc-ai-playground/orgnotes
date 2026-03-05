@@ -190,6 +190,25 @@ func wsReader(conn *websocket.Conn, session *Session, room *Room, slug string, s
 			out, _ := json.Marshal(env)
 			room.broadcast(out, session.ID)
 
+		case MsgTypeSetName:
+			// Client is setting/updating its display name.
+			var payload struct {
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(env.Payload, &payload); err != nil {
+				continue
+			}
+			name := strings.TrimSpace(payload.Name)
+			if len(name) > 32 {
+				name = name[:32]
+			}
+			if name == "" {
+				continue
+			}
+			room.setName(session.ID, name)
+			// Re-broadcast awareness so all clients see the updated name.
+			s.broadcastAwareness(room, "")
+
 		case MsgTypeAwareness:
 			// Cursor/presence update: relay to all other clients.
 			env.From = session.ID
