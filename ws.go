@@ -59,10 +59,19 @@ func (s *server) handleWS(w http.ResponseWriter, r *http.Request) {
 	})
 	room.sendTo(session.ID, initMsg)
 
-	// If there is existing plain text state, send it as a sync message.
-	if text := room.getPlainText(); text != "" {
+	// Send authoritative document text to the joining client.
+	// Prefer in-memory room text (kept current by edits); fall back to disk
+	// so reconnecting clients after the room was dropped always get good state.
+	syncText := room.getPlainText()
+	if syncText == "" {
+		if n, err := loadNoteBySlug(slug); err == nil {
+			syncText = n.Body
+			room.setPlainText(syncText) // warm the room cache
+		}
+	}
+	if syncText != "" {
 		syncMsg := marshalEnvelope(MsgTypeSync, "server", map[string]string{
-			"text": text,
+			"text": syncText,
 		})
 		room.sendTo(session.ID, syncMsg)
 	}

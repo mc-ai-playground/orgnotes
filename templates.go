@@ -1233,6 +1233,7 @@ window.deleteNote = deleteNote;
 
 // ─── WebSocket / Collaboration ─────────────────────────────────────────────
 var reconnectDelay = 1000;
+var connectCount = 0; // 0 = never connected, 1+ = reconnect
 
 function wsConnect(slug) {
   if (ws) { try{ ws.close(); }catch(e){} }
@@ -1240,7 +1241,20 @@ function wsConnect(slug) {
   ws = new WebSocket(proto+'//'+location.host+'/ws/'+slug);
   wsReady = false;
 
-  ws.onopen = function(){ wsReady=true; reconnectDelay=1000; sendCursor(); };
+  ws.onopen = function(){
+    wsReady = true;
+    reconnectDelay = 1000;
+    connectCount++;
+    if (connectCount > 1) {
+      // Reconnect: reset OT log so stale pending ops don't corrupt transforms.
+      // The server will send a sync message with authoritative text.
+      sentOps = [];
+      localRev = 0;
+      isDirty = false; // server text is authoritative; avoid saving stale local state
+      setStatus('saved');
+    }
+    sendCursor();
+  };
 
   ws.onmessage = function(e) {
     var env; try{ env=JSON.parse(e.data); }catch(_){ return; }
@@ -1285,12 +1299,20 @@ function wsConnect(slug) {
         updateSidebarItem(itemId, p.slug, p.title || '', p.oldSlug || prevSlug, false);
         break;
       case 'sync':
-        // Late joiner receives current document text from server.
-        if (env.payload && env.payload.text && !editor.value.trim()) {
-          editor.value = env.payload.text;
-          lastValue = editor.value;
-          renderRemoteCursors();
-          schedulePreview();
+        if (env.payload && env.payload.text != null) {
+          // On first connect: only apply if we have no local content yet
+          // (new note, or note loaded with empty body from the server template).
+          // On reconnect (connectCount > 1): always apply — server is authoritative.
+          var shouldApply = connectCount > 1 || !editor.value.trim();
+          if (shouldApply && env.payload.text !== editor.value) {
+            editor.value = env.payload.text;
+            lastValue = editor.value;
+            sentOps = [];
+            localRev = 0;
+            syncHighlight();
+            renderRemoteCursors();
+            schedulePreview();
+          }
         }
         break;
       case 'reconcile':
@@ -1330,9 +1352,12 @@ function wsConnect(slug) {
   };
 
   ws.onclose = function(){
-    wsReady=false;
-    setTimeout(function(){ if(NOTE_SLUG) wsConnect(NOTE_SLUG); }, reconnectDelay);
-    reconnectDelay=Math.min(reconnectDelay*2,30000);
+    wsReady = false;
+    // If we have unsaved changes when the connection drops, attempt a save
+    // immediately so edits aren't lost before the reconnect sync overwrites them.
+    if (isDirty) saveNow();
+    setTimeout(function(){ if (NOTE_SLUG) wsConnect(NOTE_SLUG); }, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
   };
   ws.onerror = function(){ ws.close(); };
 }
@@ -1366,12 +1391,6 @@ function sendSnapshot() {
 editor.addEventListener('input',   onActivity);
 editor.addEventListener('keydown', onActivity);
 
-// Also send a snapshot on first connect/reconnect after a short delay,
-// in case this client joined while others were mid-edit.
-function scheduleInitialSnapshot() {
-  setTimeout(sendSnapshot, 1500);
-}
-
 // ─── Presence dots ─────────────────────────────────────────────────────────
 function renderPresence(cursors) {
   var el = document.getElementById('presence');
@@ -1389,7 +1408,7 @@ function renderPresence(cursors) {
 // ─── Bootstrap ─────────────────────────────────────────────────────────────
 renderRemoteCursors();
 if (previewOn && editor.value) doPreview();
-if (NOTE_SLUG) { wsConnect(NOTE_SLUG); scheduleInitialSnapshot(); }
+if (NOTE_SLUG) wsConnect(NOTE_SLUG);
 
 })(); // end IIFE
 </script>
