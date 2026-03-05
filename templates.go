@@ -1438,6 +1438,38 @@ function wsConnect(slug) {
           renderRemoteCursors();
         }
         break;
+      case 'note-created':
+        if (env.payload && env.payload.id) {
+          // Skip if this is our own note (already handled in saveNow response)
+          if (env.payload.id === NOTE_ID || env.payload.slug === NOTE_SLUG) break;
+          var list = document.querySelector('.note-list');
+          if (list) {
+            var placeholder = list.querySelector('div');
+            if (placeholder) placeholder.remove();
+            if (!list.querySelector('.note-item[data-id="'+env.payload.id+'"]')) {
+              var a = document.createElement('a');
+              a.className = 'note-item';
+              a.href = '/note/' + env.payload.slug;
+              a.dataset.id = env.payload.id;
+              a.innerHTML = '<span class="ni-title">'+esc(env.payload.title||'Untitled')+'</span>'
+                           +'<span class="ni-date">just now</span>';
+              list.insertBefore(a, list.firstChild);
+            }
+          }
+        }
+        break;
+      case 'note-deleted':
+        // A note was deleted by another session — remove it from the sidebar.
+        if (env.payload && env.payload.id) {
+          var item = document.querySelector('.note-item[data-id="'+env.payload.id+'"]');
+          if (item) item.remove();
+          // If the deleted note is the one we're currently editing, redirect home.
+          if (env.payload.id === NOTE_ID || env.payload.slug === NOTE_SLUG) {
+            notify('This note was deleted by another session.', 'var(--red)');
+            setTimeout(function(){ window.location.href = '/'; }, 2000);
+          }
+        }
+        break;
       case 'op':
         var op = env.payload;
         applyRemoteOp(op);

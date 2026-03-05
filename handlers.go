@@ -208,6 +208,16 @@ func (s *server) handleSave(w http.ResponseWriter, r *http.Request) {
 		globalHub.NotifySlugChange(oldSlugStr, n.Slug, n.ID, n.Title)
 	}
 
+	// On first save of a brand-new note, tell all sessions to add it to their sidebar.
+	if req.ID == "" {
+		msg := marshalEnvelope(MsgTypeNoteCreated, "server", map[string]string{
+			"id":    n.ID,
+			"slug":  n.Slug,
+			"title": n.Title,
+		})
+		globalHub.BroadcastAll(msg)
+	}
+
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"id":    n.ID,
 		"slug":  n.Slug,
@@ -228,6 +238,15 @@ func (s *server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, "failed to delete")
 		return
 	}
+
+	// Tell all sessions to remove this note from their sidebar.
+	slug := slugFromStem(req.ID)
+	msg := marshalEnvelope(MsgTypeNoteDeleted, "server", map[string]string{
+		"id":   req.ID,
+		"slug": slug,
+	})
+	globalHub.BroadcastAll(msg)
+
 	_ = json.NewEncoder(w).Encode(map[string]string{"ok": "1"})
 }
 

@@ -43,6 +43,8 @@ const (
 	MsgTypeUpdate      = "update"       // client → server: plain-text snapshot
 	MsgTypeSlugChanged = "slug-changed" // server → client: note was renamed
 	MsgTypeSetName     = "set-name"     // client → server: set display name
+	MsgTypeNoteCreated = "note-created" // server → all: new note appeared
+	MsgTypeNoteDeleted = "note-deleted" // server → all: note was removed
 	MsgTypePing        = "ping"         // client → server keepalive
 )
 
@@ -216,6 +218,22 @@ func (h *Hub) getRoom(slug string) *Room {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.rooms[slug]
+}
+
+// BroadcastAll sends msg to every session in every room.
+func (h *Hub) BroadcastAll(msg []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, room := range h.rooms {
+		room.mu.RLock()
+		for _, s := range room.sessions {
+			select {
+			case s.send <- msg:
+			default:
+			}
+		}
+		room.mu.RUnlock()
+	}
 }
 
 // drop removes a room from the hub.
