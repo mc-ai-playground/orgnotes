@@ -454,7 +454,7 @@ const editTpl = `{{define "edit"}}
   white-space:pre-wrap; word-wrap:break-word;
   overflow:auto; tab-size:2; box-sizing:border-box;
 }
-#hl-backdrop { color:var(--text); background:var(--bg); pointer-events:none; z-index:1; }
+#hl-backdrop { color:var(--text); background:var(--bg); pointer-events:none; z-index:1; overflow:hidden; }
 #editor { color:transparent; background:transparent; caret-color:var(--accent); resize:none; outline:none; z-index:2; }
 
 /* ── Org-mode token colours ── */
@@ -510,9 +510,7 @@ const editTpl = `{{define "edit"}}
   display: inline-block;
   width: 0;
   position: relative;
-  /* The visible caret line — set via border-left in JS */
   border-left: 2px solid;
-  /* Prevent the zero-width element from collapsing line height */
   height: 1em;
   vertical-align: text-bottom;
   pointer-events: none;
@@ -523,12 +521,32 @@ const editTpl = `{{define "edit"}}
   left: -1px;
   font-size: .6rem;
   line-height: 1.2;
-  padding: .05em .3em;
+  padding: .05em .35em;
   border-radius: 2px 2px 2px 0;
   color: #fff;
   white-space: nowrap;
   pointer-events: none;
-  /* color set via background in JS */
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity .15s, transform .15s;
+  z-index: 10;
+  /* Ensure label is never clipped by the backdrop overflow */
+  box-shadow: 0 1px 4px rgba(0,0,0,.3);
+}
+/* Show label when the caret is hovered — pointer-events on the wrapper */
+.r-caret:hover .r-caret-label,
+.r-caret-visible .r-caret-label {
+  opacity: 1;
+  transform: translateY(0);
+}
+/* Always show label briefly when it first appears */
+@keyframes cursor-pop {
+  0%   { opacity: 1; transform: translateY(0); }
+  70%  { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(2px); }
+}
+.r-caret-new .r-caret-label {
+  animation: cursor-pop 2s forwards;
 }
 </style>
 
@@ -953,6 +971,9 @@ function renderRemoteCursors() {
   });
 
   backdrop.innerHTML = htmlLines.join('\n') + '\n';
+
+  // Clear isNew flags — the pop animation has been triggered
+  Object.keys(remoteCursors).forEach(function(id){ remoteCursors[id].isNew = false; });
 }
 
 // Inject caret HTML into an already-highlighted HTML string at the given
@@ -996,11 +1017,28 @@ function injectCarets(html, carets) {
 }
 
 function caretHTML(cursor) {
-  return '<span class="r-caret" style="border-color:' + cursor.color + '">' +
+  var cls = 'r-caret' + (cursor.isNew ? ' r-caret-new' : '');
+  return '<span class="'+cls+'" style="border-color:' + cursor.color + '">' +
     '<span class="r-caret-label" style="background:' + cursor.color + '">' +
-      cursor.name.slice(0, 6) +
+      esc(cursor.name) +
     '</span>' +
   '</span>';
+}
+
+// Map a cursor colour to a short friendly label using the palette index.
+// The colour is one of the 8 fixed palette values from hub.go.
+var COLOR_NAMES = {
+  '#e06c75': 'red',
+  '#61afef': 'blue',
+  '#98c379': 'green',
+  '#e5c07b': 'yellow',
+  '#c678dd': 'purple',
+  '#56b6c2': 'cyan',
+  '#d19a66': 'orange',
+  '#be5046': 'crimson',
+};
+function friendlyName(color) {
+  return COLOR_NAMES[color] || color.slice(1, 5);
 }
 
 // ─── Save ─────────────────────────────────────────────────────────────────
@@ -1154,7 +1192,7 @@ function wsConnect(slug) {
   ws = new WebSocket(proto+'//'+location.host+'/ws/'+slug);
   wsReady = false;
 
-  ws.onopen = function(){ wsReady=true; reconnectDelay=1000; };
+  ws.onopen = function(){ wsReady=true; reconnectDelay=1000; sendCursor(); };
 
   ws.onmessage = function(e) {
     var env; try{ env=JSON.parse(e.data); }catch(_){ return; }
@@ -1166,8 +1204,15 @@ function wsConnect(slug) {
       case 'awareness':
         var sessions = env.payload.sessions||[];
         var cursors = sessions.filter(function(s){ return s.id!==myID; });
-        cursors.forEach(function(s){ remoteCursors[s.id]=remoteCursors[s.id]||{pos:-1,color:s.color,name:s.id}; });
-        // Remove stale
+        cursors.forEach(function(s){
+          var existing = remoteCursors[s.id];
+          remoteCursors[s.id] = {
+            pos:   existing ? existing.pos : -1,
+            color: s.color,
+            name:  friendlyName(s.color), // short label from color
+          };
+        });
+        // Remove stale sessions
         Object.keys(remoteCursors).forEach(function(id){
           if (!cursors.find(function(s){ return s.id===id; })) delete remoteCursors[id];
         });
@@ -1213,10 +1258,14 @@ function wsConnect(slug) {
       case 'cursor':
         // Remote cursor position update.
         if (env.payload && env.from && env.from !== myID) {
-          if (remoteCursors[env.from]) {
-            remoteCursors[env.from].pos = env.payload.pos;
-            renderRemoteCursors();
+          var isNew = !remoteCursors[env.from];
+          if (isNew) {
+            // Create entry with a friendly name derived from color
+            remoteCursors[env.from] = {pos: -1, color: '#888', name: 'guest', isNew: true};
           }
+          remoteCursors[env.from].pos = env.payload.pos != null ? env.payload.pos : -1;
+          if (isNew) remoteCursors[env.from].isNew = true;
+          renderRemoteCursors();
         }
         break;
       case 'op':
