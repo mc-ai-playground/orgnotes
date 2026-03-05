@@ -618,7 +618,6 @@ editor.addEventListener('keydown', function(e) {
     if (e.key === 'Enter')     { e.preventDefault(); acApply(); return; }
     if (e.key === 'Escape')    { acHide(); return; }
   }
-  if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveNow(); }
 });
 
 editor.addEventListener('input', onEditorInput);
