@@ -499,10 +499,11 @@ const editTpl = `{{define "edit"}}
 #presence { display:flex; align-items:center; gap:.3rem; }
 .presence-dot { width:10px; height:10px; border-radius:50%; opacity:.85; transition:opacity .3s; position:relative; }
 .presence-dot[title]:hover::after {
-  content:attr(title); position:absolute; bottom:14px; left:50%;
+  content:attr(title); position:absolute; top:16px; left:50%;
   transform:translateX(-50%); background:var(--surface); border:1px solid var(--border);
   color:var(--text); font-size:.7rem; padding:.15rem .4rem;
   border-radius:3px; white-space:nowrap; pointer-events:none;
+  z-index: 999;
 }
 
 /* ── Remote cursors ── */
@@ -526,27 +527,16 @@ const editTpl = `{{define "edit"}}
   color: #fff;
   white-space: nowrap;
   pointer-events: none;
-  opacity: 0;
-  transform: translateY(2px);
-  transition: opacity .15s, transform .15s;
-  z-index: 10;
-  /* Ensure label is never clipped by the backdrop overflow */
-  box-shadow: 0 1px 4px rgba(0,0,0,.3);
-}
-/* Show label when the caret is hovered — pointer-events on the wrapper */
-.r-caret:hover .r-caret-label,
-.r-caret-visible .r-caret-label {
   opacity: 1;
   transform: translateY(0);
+  transition: opacity .4s ease, transform .4s ease;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0,0,0,.3);
 }
-/* Always show label briefly when it first appears */
-@keyframes cursor-pop {
-  0%   { opacity: 1; transform: translateY(0); }
-  70%  { opacity: 1; transform: translateY(0); }
-  100% { opacity: 0; transform: translateY(2px); }
-}
-.r-caret-new .r-caret-label {
-  animation: cursor-pop 2s forwards;
+/* After the remote user stops typing, fade the label out */
+.r-caret-idle .r-caret-label {
+  opacity: 0;
+  transform: translateY(3px);
 }
 </style>
 
@@ -849,7 +839,21 @@ editor.addEventListener('keyup', function(e){
 editor.addEventListener('select', sendCursor);
 
 // ─── Remote cursor overlay ────────────────────────────────────────────────
-var remoteCursors = {}; // id → { pos, color, name }
+var remoteCursors = {}; // id → { pos, color, name, idle }
+var cursorIdleTimers = {}; // id → setTimeout handle
+var CURSOR_IDLE_MS = 3000;
+
+function touchCursor(id) {
+  if (!remoteCursors[id]) return;
+  remoteCursors[id].idle = false;
+  clearTimeout(cursorIdleTimers[id]);
+  cursorIdleTimers[id] = setTimeout(function() {
+    if (remoteCursors[id]) {
+      remoteCursors[id].idle = true;
+      renderRemoteCursors();
+    }
+  }, CURSOR_IDLE_MS);
+}
 
 // Send our cursor position to other clients
 function sendCursor() {
@@ -971,9 +975,6 @@ function renderRemoteCursors() {
   });
 
   backdrop.innerHTML = htmlLines.join('\n') + '\n';
-
-  // Clear isNew flags — the pop animation has been triggered
-  Object.keys(remoteCursors).forEach(function(id){ remoteCursors[id].isNew = false; });
 }
 
 // Inject caret HTML into an already-highlighted HTML string at the given
@@ -1017,8 +1018,8 @@ function injectCarets(html, carets) {
 }
 
 function caretHTML(cursor) {
-  var cls = 'r-caret' + (cursor.isNew ? ' r-caret-new' : '');
-  return '<span class="'+cls+'" style="border-color:' + cursor.color + '">' +
+  var idleCls = cursor.idle ? ' r-caret-idle' : '';
+  return '<span class="r-caret' + idleCls + '" style="border-color:' + cursor.color + '">' +
     '<span class="r-caret-label" style="background:' + cursor.color + '">' +
       esc(cursor.name) +
     '</span>' +
@@ -1209,12 +1210,17 @@ function wsConnect(slug) {
           remoteCursors[s.id] = {
             pos:   existing ? existing.pos : -1,
             color: s.color,
-            name:  friendlyName(s.color), // short label from color
+            name:  friendlyName(s.color),
+            idle:  existing ? existing.idle : false,
           };
         });
-        // Remove stale sessions
+        // Remove stale sessions and their timers
         Object.keys(remoteCursors).forEach(function(id){
-          if (!cursors.find(function(s){ return s.id===id; })) delete remoteCursors[id];
+          if (!cursors.find(function(s){ return s.id===id; })) {
+            clearTimeout(cursorIdleTimers[id]);
+            delete cursorIdleTimers[id];
+            delete remoteCursors[id];
+          }
         });
         renderRemoteCursors();
         break;
@@ -1260,11 +1266,10 @@ function wsConnect(slug) {
         if (env.payload && env.from && env.from !== myID) {
           var isNew = !remoteCursors[env.from];
           if (isNew) {
-            // Create entry with a friendly name derived from color
-            remoteCursors[env.from] = {pos: -1, color: '#888', name: 'guest', isNew: true};
+            remoteCursors[env.from] = {pos: -1, color: '#888', name: 'guest', idle: false};
           }
           remoteCursors[env.from].pos = env.payload.pos != null ? env.payload.pos : -1;
-          if (isNew) remoteCursors[env.from].isNew = true;
+          touchCursor(env.from); // resets idle timer, label stays visible
           renderRemoteCursors();
         }
         break;
