@@ -1,2 +1,26 @@
+# Build output
 /orgnotes
+/orgnotes-linux-amd64
+/orgnotes-darwin-arm64
+/orgnotes-darwin-amd64
+
+# Notes data (personal — store separately or back up with rsync/git-annex)
+/notes/
+
+# Backups
 *.bak
+*.orig
+
+# Docker
+letsencrypt/
+
+# Go
+vendor/
+
+# Editor / OS
+.DS_Store
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
