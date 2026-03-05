@@ -14,11 +14,10 @@ A minimal, self-contained web application for taking notes in *org-mode* format.
 * Build
 
 #+BEGIN_SRC bash
-make deps    # fetch dependencies (once)
-make build   # build for current platform
+make   # fetch dependencies and build for current platform
 #+END_SRC
 
-Cross-compile targets: =make build-linux=, =make build-mac-arm=, =make build-mac-amd=.
+Cross-compile targets: =make build-linux=, =make build-mac-arm=, =make build-mac-amd=, =make dist= (all platforms).
 
 Requires *Go 1.21+*.
 

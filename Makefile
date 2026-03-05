@@ -3,14 +3,17 @@ BINARY  = orgnotes
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 LDFLAGS  = -s -w -X main.version=$(VERSION)
 
-# Fetch dependencies (run once after cloning or after go.mod changes)
+# Default target
+.DEFAULT_GOAL := build
+
+# Fetch dependencies
 .PHONY: deps
 deps:
 	go mod tidy
 
 # Static build (no CGO)
 .PHONY: build
-build:
+build: deps
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BINARY) .
 
 # Static Linux binary (for deploy / Docker)
@@ -29,8 +32,8 @@ build-mac-amd:
 	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(BINARY)-darwin-amd64 .
 
 # Build all platforms
-.PHONY: all
-all: build-linux build-mac-arm build-mac-amd
+.PHONY: dist
+dist: build-linux build-mac-arm build-mac-amd
 
 .PHONY: run
 run:
