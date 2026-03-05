@@ -39,19 +39,16 @@ Requires *Go 1.21+*.
 
 -----
 
-* Note storage
+* Deployment
 
-Each note is a single =.org= file named after its title (e.g. =meeting_notes.org=).
-No database or sidecar files. Metadata is inferred from the file itself:
+A =Dockerfile= and =docker-compose.yml= are provided for containerised deployments.
 
-| Source       | Used for                                            |
-|--------------+-----------------------------------------------------|
-| =#+TITLE:=   | Title shown in UI and sidebar                       |
-| =#+CREATED:= | Creation timestamp (written once on first save)     |
-| File mtime   | Last-updated timestamp                              |
-| Filename     | URL slug (=meeting_notes= → =/note/meeting-notes=) |
+#+BEGIN_SRC bash
+docker compose up -d
+#+END_SRC
 
-Notes are plain text — back them up with =rsync= or =git=.
+For detailed deployment instructions (Docker, Traefik, nginx, Caddy)
+see [[file:docs/deployment.org][docs/deployment.org]].
 
 -----
 
@@ -67,32 +64,16 @@ brew install pandoc       # macOS
 
 -----
 
-* URLs
+* Note storage
 
-| Route          | Description             |
-|----------------+-------------------------|
-| =/=            | Home / note list        |
-| =/new=         | Create new note         |
-| =/note/<slug>= | Read a note             |
-| =/edit/<slug>= | Edit a note             |
+Each note is a single =.org= file named after its title (e.g. =meeting_notes.org=).
+No database or sidecar files. Metadata is inferred from the file itself:
 
------
+| Source       | Used for                                            |
+|--------------+-----------------------------------------------------|
+| =#+TITLE:=   | Title shown in UI and sidebar                       |
+| =#+CREATED:= | Creation timestamp (written once on first save)     |
+| File mtime   | Last-updated timestamp                              |
+| Filename     | URL slug (=meeting_notes= → =/note/meeting-notes=) |
 
-* Keyboard shortcuts
-
-| Key              | Action    |
-|------------------+-----------|
-| =Ctrl+S= / =⌘S= | Save note |
-
------
-
-* Deployment
-
-A =Dockerfile= and =docker-compose.yml= are provided for containerised deployments.
-
-#+BEGIN_SRC bash
-docker compose up -d
-#+END_SRC
-
-For detailed deployment instructions (Docker, Traefik, nginx, Caddy, systemd)
-see [[file:docs/deployment.org][docs/deployment.org]].
+Notes are plain text — back them up with =rsync= or =git=.
