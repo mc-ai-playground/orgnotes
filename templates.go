@@ -392,6 +392,44 @@ document.addEventListener('click', function(e) {
   var item = e.target.closest('.note-item, .new-btn');
   if (item) closeSidebar();
 });
+
+// ── Dirty-navigation guard ────────────────────────────────────────────────
+// Intercept any in-app link click while the note is unsaved.
+// Save first (async), then navigate to the intended URL.
+document.addEventListener('click', function(e) {
+  if (!isDirty) return;
+  // Only intercept plain left-clicks on <a> tags that go somewhere else
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  var anchor = e.target.closest('a[href]');
+  if (!anchor) return;
+  var href = anchor.getAttribute('href');
+  if (!href || href.startsWith('#')) return;
+  // Don't intercept the current edit page link (e.g. active sidebar item)
+  var dest = new URL(href, location.href);
+  if (dest.pathname === location.pathname) return;
+
+  e.preventDefault();
+  clearTimeout(saveTimer);
+  setStatus('saving');
+  fetch('/api/save', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({id: NOTE_ID, body: editor.value}),
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(d) {
+    isDirty = false;
+    if (d.slug) NOTE_SLUG = d.slug;
+    setStatus('saved');
+    window.location.href = href;
+  })
+  .catch(function() {
+    // Save failed — ask user whether to discard or stay
+    if (confirm('Could not save changes. Leave anyway and lose changes?')) {
+      isDirty = false;
+      window.location.href = href;
+    }
+  });
+}, true); // capture phase so it runs before other handlers
 // Show FAB only on mobile (sidebar hidden)
 (function() {
   var fab = document.getElementById('fab-menu');
@@ -1082,7 +1120,15 @@ function saveNow() {
   })
   .catch(function(){ setStatus('error'); });
 }
-window.addEventListener('beforeunload', function(){ if (isDirty) saveNow(); });
+window.addEventListener('beforeunload', function(e) {
+  if (!isDirty) return;
+  // Attempt a best-effort synchronous-ish save via sendBeacon
+  var body = JSON.stringify({id: NOTE_ID, body: editor.value});
+  navigator.sendBeacon && navigator.sendBeacon('/api/save', new Blob([body], {type:'application/json'}));
+  // Show the browser's native "leave?" dialog as a safety net
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 // ─── Sidebar helpers ───────────────────────────────────────────────────────
 // updateSidebarItem handles all four cases:
