@@ -896,14 +896,15 @@ function touchCursor(id) {
 // Send our cursor position to other clients
 function sendCursor() {
   if (!ws || !wsReady || !myID) return;
-  wsSend({type:'cursor', payload:{pos: editor.selectionStart, rev: localRev}});
+  wsSend({type:'cursor', payload:{pos: editor.selectionStart}});
 }
 
 // Transform a cursor position against an op (same logic as OT but just a position)
 function transformCursorPos(pos, op) {
   if (op.type === 'insert') {
-    if (op.pos <= pos) return pos + op.chars.length;
-  } else {
+    // Strict: cursor at the insertion point stays put (remote user is typing there)
+    if (op.pos < pos) return pos + op.chars.length;
+  } else { // delete
     if (op.pos < pos) return Math.max(op.pos, pos - op.len);
   }
   return pos;
@@ -1308,24 +1309,15 @@ function wsConnect(slug) {
         }
         break;
       case 'cursor':
-        // Remote cursor position update.
-        // The position is in the sender's document coordinate space.
-        // We must transform it through any local ops the sender hasn't seen
-        // (i.e. everything in sentOps) so it lands correctly in our local doc.
         if (env.payload && env.from && env.from !== myID) {
           if (!remoteCursors[env.from]) {
             remoteCursors[env.from] = {pos: -1, color: '#888', name: 'guest', idle: false};
           }
-          var rawPos = env.payload.pos != null ? env.payload.pos : -1;
-          if (rawPos >= 0) {
-            // Transform through all local ops the sender hasn't yet seen
-            var cursorRev = env.payload.rev != null ? env.payload.rev : 0;
-            var unseen = sentOps.filter(function(s) { return s.rev >= cursorRev; });
-            for (var i = 0; i < unseen.length; i++) {
-              rawPos = transformCursorPos(rawPos, unseen[i].op);
-            }
-          }
-          remoteCursors[env.from].pos = rawPos;
+          // Store the position as-is. Remote cursors are kept in local
+          // document coordinates by transformRemoteCursors() in onEditorInput,
+          // which nudges them through every local op as we type.
+          // Applying a second transform here causes double-correction.
+          remoteCursors[env.from].pos = env.payload.pos != null ? env.payload.pos : -1;
           touchCursor(env.from);
           renderRemoteCursors();
         }
