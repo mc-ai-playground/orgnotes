@@ -1,0 +1,223 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand"
+	"sync"
+)
+
+// ─── Colours ────────────────────────────────────────────────────────────────
+
+// cursorColors is the palette used to assign distinct colours to sessions.
+var cursorColors = []string{
+	"#e06c75", // red
+	"#61afef", // blue
+	"#98c379", // green
+	"#e5c07b", // yellow
+	"#c678dd", // purple
+	"#56b6c2", // cyan
+	"#d19a66", // orange
+	"#be5046", // dark red
+}
+
+// ─── Session ─────────────────────────────────────────────────────────────────
+
+// Session represents a single browser connection to a document room.
+type Session struct {
+	ID    string // random hex, stable for the browser tab
+	Color string // assigned cursor colour
+	send  chan []byte
+}
+
+// ─── Messages ────────────────────────────────────────────────────────────────
+
+// MsgType constants for the JSON envelope exchanged over WebSocket.
+const (
+	MsgTypeInit      = "init"      // server → client: session identity
+	MsgTypeAwareness = "awareness" // server → client: presence list
+	MsgTypeCursor    = "cursor"    // bidirectional: cursor position
+	MsgTypeOp        = "op"        // bidirectional: OT operation
+	MsgTypeSync      = "sync"      // server → client: full doc on join
+	MsgTypeUpdate    = "update"    // client → server: plain-text snapshot
+	MsgTypePing      = "ping"      // client → server keepalive
+)
+
+// Envelope is the JSON wrapper for all WebSocket messages.
+type Envelope struct {
+	Type    string          `json:"type"`
+	From    string          `json:"from,omitempty"`
+	Payload json.RawMessage `json:"payload,omitempty"`
+}
+
+// ─── Room ────────────────────────────────────────────────────────────────────
+
+// Room holds all active sessions for one document and the in-memory Yjs state.
+type Room struct {
+	slug     string
+	mu       sync.RWMutex
+	sessions map[string]*Session // sessionID → session
+	// yjsState holds the accumulated Yjs binary update log.
+	// Nil until the first Yjs update arrives.
+	yjsState []byte
+	// plainText is the latest plain-text content sent by a client alongside
+	// a Yjs update. Used for disk persistence without needing to decode Yjs.
+	plainText string
+	// colorIdx tracks the next colour to assign.
+	colorIdx int
+}
+
+func newRoom(slug string) *Room {
+	return &Room{
+		slug:     slug,
+		sessions: make(map[string]*Session),
+	}
+}
+
+// join registers a new session and assigns it an ID and colour.
+func (r *Room) join() *Session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	id := randomHex(4)
+	color := cursorColors[r.colorIdx%len(cursorColors)]
+	r.colorIdx++
+
+	s := &Session{
+		ID:    id,
+		Color: color,
+		send:  make(chan []byte, 64),
+	}
+	r.sessions[id] = s
+	return s
+}
+
+// leave removes a session from the room. Returns true if the room is now empty.
+func (r *Room) leave(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.sessions, id)
+	return len(r.sessions) == 0
+}
+
+// broadcast sends msg to all sessions except the one with excludeID.
+func (r *Room) broadcast(msg []byte, excludeID string) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for id, s := range r.sessions {
+		if id == excludeID {
+			continue
+		}
+		select {
+		case s.send <- msg:
+		default:
+			// Slow client — drop the message rather than blocking.
+		}
+	}
+}
+
+// sendTo delivers a message to a specific session.
+func (r *Room) sendTo(id string, msg []byte) {
+	r.mu.RLock()
+	s, ok := r.sessions[id]
+	r.mu.RUnlock()
+	if ok {
+		select {
+		case s.send <- msg:
+		default:
+		}
+	}
+}
+
+// setYjsState replaces the accumulated Yjs state.
+func (r *Room) setYjsState(state []byte) {
+	r.mu.Lock()
+	r.yjsState = state
+	r.mu.Unlock()
+}
+
+// getYjsState returns a copy of the current Yjs state.
+func (r *Room) getYjsState() []byte {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.yjsState == nil {
+		return nil
+	}
+	cp := make([]byte, len(r.yjsState))
+	copy(cp, r.yjsState)
+	return cp
+}
+
+// setPlainText stores the latest plain-text content from a client update.
+func (r *Room) setPlainText(text string) {
+	r.mu.Lock()
+	r.plainText = text
+	r.mu.Unlock()
+}
+
+// getPlainText returns the latest plain-text content.
+func (r *Room) getPlainText() string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.plainText
+}
+
+// awareness returns a snapshot of all current sessions for presence display.
+func (r *Room) awareness() []map[string]string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]map[string]string, 0, len(r.sessions))
+	for _, s := range r.sessions {
+		out = append(out, map[string]string{
+			"id":    s.ID,
+			"color": s.Color,
+		})
+	}
+	return out
+}
+
+// ─── Hub ─────────────────────────────────────────────────────────────────────
+
+// Hub manages all rooms.
+type Hub struct {
+	mu    sync.Mutex
+	rooms map[string]*Room // slug → room
+}
+
+var globalHub = &Hub{
+	rooms: make(map[string]*Room),
+}
+
+// getOrCreate returns the room for slug, creating it if necessary.
+func (h *Hub) getOrCreate(slug string) *Room {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, ok := h.rooms[slug]
+	if !ok {
+		r = newRoom(slug)
+		h.rooms[slug] = r
+	}
+	return r
+}
+
+// drop removes a room from the hub.
+func (h *Hub) drop(slug string) {
+	h.mu.Lock()
+	delete(h.rooms, slug)
+	h.mu.Unlock()
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("%x", b)
+}
+
+func marshalEnvelope(typ, from string, payload any) []byte {
+	raw, _ := json.Marshal(payload)
+	env := Envelope{Type: typ, From: from, Payload: raw}
+	b, _ := json.Marshal(env)
+	return b
+}

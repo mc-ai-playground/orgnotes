@@ -707,6 +707,9 @@ function onEditorInput() {
   if (newVal === lastValue) return;
   var ops = diffToOp(lastValue, newVal);
   lastValue = newVal;
+  // Transform all remote cursor positions through our local ops so they
+  // stay in the right place as we type.
+  if (ops) ops.forEach(function(op) { transformRemoteCursors(op); });
   renderRemoteCursors();
   checkAC();
   markDirty();
