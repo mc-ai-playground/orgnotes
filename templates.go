@@ -394,42 +394,33 @@ document.addEventListener('click', function(e) {
 });
 
 // ── Dirty-navigation guard ────────────────────────────────────────────────
-// Intercept any in-app link click while the note is unsaved.
-// Save first (async), then navigate to the intended URL.
+// Intercept any in-app link click while dirty or while a save is in flight.
+// Wait for the save to complete, then navigate to the (possibly updated) URL.
 document.addEventListener('click', function(e) {
-  if (!isDirty) return;
-  // Only intercept plain left-clicks on <a> tags that go somewhere else
+  if (!isDirty && !isSaving) return;
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   var anchor = e.target.closest('a[href]');
   if (!anchor) return;
   var href = anchor.getAttribute('href');
   if (!href || href.startsWith('#')) return;
-  // Don't intercept the current edit page link (e.g. active sidebar item)
   var dest = new URL(href, location.href);
   if (dest.pathname === location.pathname) return;
 
   e.preventDefault();
   clearTimeout(saveTimer);
-  setStatus('saving');
-  fetch('/api/save', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({id: NOTE_ID, body: editor.value}),
-  })
-  .then(function(r) { return r.json(); })
-  .then(function(d) {
-    isDirty = false;
-    if (d.slug) NOTE_SLUG = d.slug;
-    setStatus('saved');
-    window.location.href = href;
-  })
-  .catch(function() {
-    // Save failed — ask user whether to discard or stay
+
+  saveNow().then(function() {
+    // Use the current anchor href — it may have been updated by saveNow
+    // if a slug change happened (e.g. viewLink.href was updated in .then())
+    var finalHref = anchor.getAttribute('href') || href;
+    window.location.href = finalHref;
+  }).catch(function() {
     if (confirm('Could not save changes. Leave anyway and lose changes?')) {
       isDirty = false;
       window.location.href = href;
     }
   });
-}, true); // capture phase so it runs before other handlers
+}, true);
 // Show FAB only on mobile (sidebar hidden)
 (function() {
   var fab = document.getElementById('fab-menu');
@@ -1170,17 +1161,29 @@ function setStatus(s) {
   el.className = 'save-status ' + s;
   el.textContent = s;
 }
+
+var isSaving = false;        // true while a save fetch is in flight
+var saveCallbacks = [];      // fns to call once current save completes
+
+// saveNow returns a Promise that resolves when the save is done.
+// If a save is already in flight, returns a promise that waits for it.
 function saveNow() {
-  if (!isDirty) return;
+  if (isSaving) {
+    // Queue behind the in-flight save
+    return new Promise(function(resolve) { saveCallbacks.push(resolve); });
+  }
+  if (!isDirty) return Promise.resolve();
   clearTimeout(saveTimer);
+  isSaving = true;
   setStatus('saving');
-  fetch('/api/save', {
+  return fetch('/api/save', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({id:NOTE_ID, body:editor.value}),
   })
   .then(function(r){ return r.json(); })
   .then(function(d){
-    if (d.error){ setStatus('error'); notify(d.error,'var(--red)'); return; }
+    isSaving = false;
+    if (d.error){ setStatus('error'); notify(d.error,'var(--red)'); flushSaveCallbacks(); return; }
     var wasNew = !NOTE_ID;
     var oldSlug = NOTE_SLUG;
     isDirty   = false;
@@ -1194,8 +1197,18 @@ function saveNow() {
     if (vl) vl.href = '/note/'+d.slug;
     updateSidebarItem(NOTE_ID, d.slug, d.title, oldSlug, wasNew);
     if (wasNew && NOTE_SLUG) wsConnect(NOTE_SLUG);
+    flushSaveCallbacks();
   })
-  .catch(function(){ setStatus('error'); });
+  .catch(function(){
+    isSaving = false;
+    setStatus('error');
+    flushSaveCallbacks();
+  });
+}
+
+function flushSaveCallbacks() {
+  var cbs = saveCallbacks.splice(0);
+  cbs.forEach(function(fn){ fn(); });
 }
 window.addEventListener('beforeunload', function(e) {
   if (!isDirty) return;
@@ -1433,8 +1446,6 @@ function wsConnect(slug) {
 
   ws.onclose = function(){
     wsReady = false;
-    // If we have unsaved changes when the connection drops, attempt a save
-    // immediately so edits aren't lost before the reconnect sync overwrites them.
     if (isDirty) saveNow();
     setTimeout(function(){ if (NOTE_SLUG) wsConnect(NOTE_SLUG); }, reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, 30000);
