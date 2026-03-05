@@ -42,6 +42,13 @@ html.light {
   --accent2:  #2a7a5c;
   --red:      #9c3030;
 }
+/* Light theme: flip rgba tints from white-based to black-based */
+html.light .preview-pane th,
+html.light .note-view th { background: rgba(0,0,0,.04); }
+html.light .preview-pane tr:nth-child(even) td,
+html.light .note-view tr:nth-child(even) td { background: rgba(0,0,0,.025); }
+html.light .preview-pane code,
+html.light .note-view code { background: rgba(0,0,0,.06); }
 
 html { background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 15px; line-height: 1.7; }
 body { min-height: 100vh; display: flex; flex-direction: column; }
@@ -164,6 +171,10 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 .preview-pane .org-keyword .kw-key { color: var(--muted); }
 .preview-pane .org-keyword .kw-val { color: var(--dim); }
 .preview-pane blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; color: var(--dim); margin: .8rem 0; font-style: italic; }
+.preview-pane table { border-collapse: collapse; margin: .8rem 0; width: 100%; font-size: .88rem; }
+.preview-pane th, .preview-pane td { border: 1px solid var(--border); padding: .3rem .7rem; text-align: left; }
+.preview-pane th { background: rgba(255,255,255,.04); color: var(--accent); font-weight: 600; }
+.preview-pane tr:nth-child(even) td { background: rgba(255,255,255,.02); }
 
 /* ── Read-only view ── */
 .note-view {
@@ -185,6 +196,10 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 .note-view hr { border: none; border-top: 1px solid var(--border); margin: 1.5rem 0; }
 .note-view .org-keyword { font-family: var(--mono); font-size: .78rem; color: var(--muted); margin: .1rem 0; }
 .note-view blockquote { border-left: 3px solid var(--accent); padding-left: 1.2rem; color: var(--dim); margin: .8rem 0; font-style: italic; }
+.note-view table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .9rem; }
+.note-view th, .note-view td { border: 1px solid var(--border); padding: .4rem .9rem; text-align: left; }
+.note-view th { background: rgba(255,255,255,.04); color: var(--accent); font-weight: 600; }
+.note-view tr:nth-child(even) td { background: rgba(255,255,255,.02); }
 
 /* ── Empty state ── */
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: 1rem; color: var(--muted); padding: 3rem; text-align: center; }
