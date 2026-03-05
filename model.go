@@ -59,6 +59,21 @@ func stemFromSlug(slug string) string {
 	return strings.ReplaceAll(slug, "-", "_")
 }
 
+// titleFromSlug converts a URL slug to a human-readable title.
+// "my-cool-note" → "My Cool Note"
+func titleFromSlug(slug string) string {
+	words := strings.FieldsFunc(slug, func(r rune) bool { return r == '-' || r == '_' })
+	for i, w := range words {
+		if len(w) > 0 {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	if len(words) == 0 {
+		return "Untitled"
+	}
+	return strings.Join(words, " ")
+}
+
 // extractTitle reads #+TITLE: from org content, falling back to the first
 // non-empty non-keyword line, then "Untitled".
 func extractTitle(body string) string {

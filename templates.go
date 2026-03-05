@@ -205,6 +205,8 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: 1rem; color: var(--muted); padding: 3rem; text-align: center; }
 .empty .e-title { font-size: 1.1rem; color: var(--dim); }
 .empty .e-hint { font-size: .82rem; line-height: 1.6; }
+.nf-code { font-family: var(--mono); font-size: 4rem; font-weight: 700; color: var(--border); line-height: 1; letter-spacing: -.05em; }
+.nf-btn { margin-top: .5rem; text-decoration: none; display: inline-block; }
 
 /* ── Notification ── */
 #notif {
@@ -1651,4 +1653,22 @@ const sidebarTpl = `{{define "sidebar"}}
   if (cb) cb.checked = localStorage.getItem('theme') === 'light';
 })();
 </script>
+{{end}}`
+
+const notFoundTpl = `{{define "not-found"}}
+<div class="shell">
+  {{template "sidebar" .}}
+  <main class="main">
+    <div class="toolbar">
+      <button id="menu-btn" onclick="openSidebar()" aria-label="Menu">☰</button>
+      <span class="toolbar-title">Not found</span>
+    </div>
+    <div class="empty">
+      <div class="nf-code">404</div>
+      <div class="e-title">{{.PageTitle}}</div>
+      <div class="e-hint">{{.HTML}}</div>
+      {{if .ActionHref}}<a class="tb-btn nf-btn" href="{{.ActionHref}}">{{.ActionLabel}}</a>{{end}}
+    </div>
+  </main>
+</div>
 {{end}}`

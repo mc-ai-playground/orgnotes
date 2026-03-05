@@ -211,6 +211,13 @@ func (h *Hub) getOrCreate(slug string) *Room {
 	return r
 }
 
+// getRoom returns the room for slug if it exists, or nil.
+func (h *Hub) getRoom(slug string) *Room {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.rooms[slug]
+}
+
 // drop removes a room from the hub.
 func (h *Hub) drop(slug string) {
 	h.mu.Lock()

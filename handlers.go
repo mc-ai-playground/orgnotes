@@ -11,13 +11,15 @@ import (
 // ─── Template data ──────────────────────────────────────────────────────────
 
 type pageData struct {
-	PageTitle  string
-	Notes      []*Note
-	Note       *Note
-	ActiveSlug string
-	HTML       template.HTML
-	Today      string
-	BodyJSON   template.JS
+	PageTitle   string
+	Notes       []*Note
+	Note        *Note
+	ActiveSlug  string
+	HTML        template.HTML
+	Today       string
+	BodyJSON    template.JS
+	ActionHref  string
+	ActionLabel string
 }
 
 // ─── Server / templates ─────────────────────────────────────────────────────
@@ -35,11 +37,13 @@ func newServer() *server {
 	indexSrc := strings.ReplaceAll(indexTpl, `{{define "index"}}`, `{{define "body"}}`)
 	editSrc  := strings.ReplaceAll(editTpl,  `{{define "edit"}}`,  `{{define "body"}}`)
 	viewSrc  := strings.ReplaceAll(viewTpl,  `{{define "view"}}`,  `{{define "body"}}`)
+	nfSrc := strings.ReplaceAll(notFoundTpl, `{{define "not-found"}}`, `{{define "body"}}`)
 	return &server{
 		tpls: map[string]*template.Template{
-			"index": makeTpl(indexSrc),
-			"edit":  makeTpl(editSrc),
-			"view":  makeTpl(viewSrc),
+			"index":     makeTpl(indexSrc),
+			"edit":      makeTpl(editSrc),
+			"view":      makeTpl(viewSrc),
+			"not-found": makeTpl(nfSrc),
 		},
 	}
 }
@@ -65,7 +69,12 @@ func (s *server) render(w http.ResponseWriter, page string, data pageData) {
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
-		http.NotFound(w, r)
+		w.WriteHeader(http.StatusNotFound)
+		s.render(w, "not-found", pageData{
+			PageTitle: "Page not found",
+			Notes:     s.notes(),
+			HTML:      "The page you're looking for doesn't exist.",
+		})
 		return
 	}
 	s.render(w, "index", pageData{
@@ -88,7 +97,18 @@ func (s *server) handleEdit(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimPrefix(r.URL.Path, "/edit/")
 	n, err := loadNoteBySlug(slug)
 	if err != nil {
-		http.NotFound(w, r)
+		// Slug doesn't exist — open as a new note with the title pre-derived
+		// from the slug so the first save will produce the same slug back.
+		title := titleFromSlug(slug)
+		body := "#+TITLE: " + title + "\n\n"
+		bodyJSON, _ := json.Marshal(body)
+		s.render(w, "edit", pageData{
+			PageTitle: title + " — orgnotes",
+			Notes:     s.notes(),
+			Note:      &Note{}, // empty ID = treated as new by save handler
+			Today:     time.Now().Format("2006-01-02"),
+			BodyJSON:  template.JS(bodyJSON),
+		})
 		return
 	}
 	bodyJSON, _ := json.Marshal(n.Body)
@@ -106,7 +126,14 @@ func (s *server) handleView(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimPrefix(r.URL.Path, "/note/")
 	n, err := loadNoteBySlug(slug)
 	if err != nil {
-		http.NotFound(w, r)
+		w.WriteHeader(http.StatusNotFound)
+		s.render(w, "not-found", pageData{
+			PageTitle:   "Note not found",
+			Notes:       s.notes(),
+			HTML:        "This note doesn't exist yet.",
+			ActionHref:  "/edit/" + slug,
+			ActionLabel: "Edit to create it →",
+		})
 		return
 	}
 	html := renderNote(n.Body)
@@ -156,6 +183,24 @@ func (s *server) handleSave(w http.ResponseWriter, r *http.Request) {
 	if err := saveNote(n, req.ID); err != nil {
 		jsonErr(w, "failed to save: "+err.Error())
 		return
+	}
+
+	// Cancel any pending WS flush for this note — the HTTP save just wrote
+	// authoritative content; a stale flush must not overwrite it.
+	flusher.cancelFlush(n.Slug)
+	if oldSlugStr != "" && oldSlugStr != n.Slug {
+		flusher.cancelFlush(oldSlugStr)
+	}
+
+	// Keep the room's in-memory plainText in sync so any subsequent flush
+	// (triggered by future WS ops) uses the correct base content.
+	// Look up by old slug first (room may not be re-registered yet).
+	roomSlug := n.Slug
+	if oldSlugStr != "" && oldSlugStr != n.Slug {
+		roomSlug = oldSlugStr
+	}
+	if room := globalHub.getRoom(roomSlug); room != nil {
+		room.setPlainText(n.Body)
 	}
 
 	// If the slug changed, notify all WebSocket sessions so they update their URL.

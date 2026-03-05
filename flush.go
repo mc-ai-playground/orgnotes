@@ -41,7 +41,15 @@ func (s *server) scheduleFlush(slug string, room *Room) {
 	})
 }
 
-// flushToDisk saves the plain text back to the .org file using the existing
+// cancelFlush stops any pending flush for the given slug.
+func (fm *flushManager) cancelFlush(slug string) {
+	fm.mu.Lock()
+	defer fm.mu.Unlock()
+	if t, ok := fm.timers[slug]; ok {
+		t.Stop()
+		delete(fm.timers, slug)
+	}
+}
 // storage layer. It loads the current note to preserve metadata (CreatedAt,
 // ID) and only updates the body.
 func (s *server) flushToDisk(slug, text string) {
