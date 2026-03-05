@@ -395,6 +395,70 @@ document.addEventListener('click', function(e) {
   if (item) closeSidebar();
 });
 
+// ── Global sidebar event listener ────────────────────────────────────────
+// Opens a lightweight WS to /ws/_global on non-edit pages so sidebar updates
+// (note created/deleted/renamed) propagate everywhere, not just to editors.
+(function() {
+  // Edit pages handle these events via their own note-specific WS.
+  if (typeof NOTE_SLUG !== 'undefined') return;
+
+  var gws, gReconnectDelay = 2000;
+
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function gConnect() {
+    var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    gws = new WebSocket(proto + '//' + location.host + '/ws/_global');
+    gws.onmessage = function(e) {
+      var env; try { env = JSON.parse(e.data); } catch(_) { return; }
+      var list = document.querySelector('.note-list');
+      if (!list) return;
+      switch (env.type) {
+        case 'note-created':
+          if (!env.payload || !env.payload.id) break;
+          if (list.querySelector('.note-item[data-id="'+env.payload.id+'"]')) break;
+          var ph = list.querySelector('div');
+          if (ph) ph.remove();
+          var a = document.createElement('a');
+          a.className = 'note-item';
+          a.href = '/note/' + env.payload.slug;
+          a.dataset.id = env.payload.id;
+          a.innerHTML = '<span class="ni-title">'+esc(env.payload.title||'Untitled')+'</span>'
+                       +'<span class="ni-date">just now</span>';
+          list.insertBefore(a, list.firstChild);
+          break;
+        case 'note-deleted':
+          if (!env.payload || !env.payload.id) break;
+          var item = list.querySelector('.note-item[data-id="'+env.payload.id+'"]');
+          if (item) item.remove();
+          break;
+        case 'slug-changed':
+          if (!env.payload || !env.payload.slug) break;
+          var entry = env.payload.oldSlug
+            ? list.querySelector('.note-item[href="/note/'+env.payload.oldSlug+'"]')
+            : null;
+          if (!entry && env.payload.id)
+            entry = list.querySelector('.note-item[data-id="'+env.payload.id+'"]');
+          if (entry) {
+            entry.href = '/note/' + env.payload.slug;
+            if (env.payload.id) entry.dataset.id = env.payload.id;
+            var t = entry.querySelector('.ni-title');
+            if (t && env.payload.title) t.textContent = env.payload.title;
+          }
+          break;
+      }
+    };
+    gws.onclose = function() {
+      setTimeout(gConnect, gReconnectDelay);
+      gReconnectDelay = Math.min(gReconnectDelay * 2, 30000);
+    };
+    gws.onopen = function() { gReconnectDelay = 2000; };
+  }
+  gConnect();
+}());
+
 // ── Dirty-navigation guard ────────────────────────────────────────────────
 document.addEventListener('click', function(e) {
   if (typeof isDirty === 'undefined') return; // not on edit page

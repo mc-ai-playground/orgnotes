@@ -62,18 +62,21 @@ func (s *server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Send authoritative document text to the joining client.
 	// Prefer in-memory room text (kept current by edits); fall back to disk
 	// so reconnecting clients after the room was dropped always get good state.
-	syncText := room.getPlainText()
-	if syncText == "" {
-		if n, err := loadNoteBySlug(slug); err == nil {
-			syncText = n.Body
-			room.setPlainText(syncText) // warm the room cache
+	// Skip for the _global room which holds no document.
+	if slug != "_global" {
+		syncText := room.getPlainText()
+		if syncText == "" {
+			if n, err := loadNoteBySlug(slug); err == nil {
+				syncText = n.Body
+				room.setPlainText(syncText) // warm the room cache
+			}
 		}
-	}
-	if syncText != "" {
-		syncMsg := marshalEnvelope(MsgTypeSync, "server", map[string]string{
-			"text": syncText,
-		})
-		room.sendTo(session.ID, syncMsg)
+		if syncText != "" {
+			syncMsg := marshalEnvelope(MsgTypeSync, "server", map[string]string{
+				"text": syncText,
+			})
+			room.sendTo(session.ID, syncMsg)
+		}
 	}
 
 	// Broadcast updated awareness to everyone (including new joiner).
