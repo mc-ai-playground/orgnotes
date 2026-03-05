@@ -211,7 +211,7 @@ func (h *Hub) drop(slug string) {
 // NotifySlugChange broadcasts a slug-changed message to all sessions in the
 // old room, then re-registers the room under the new slug so existing
 // connections continue to work. Called by the HTTP save handler on rename.
-func (h *Hub) NotifySlugChange(oldSlug, newSlug, newTitle string) {
+func (h *Hub) NotifySlugChange(oldSlug, newSlug, noteID, newTitle string) {
 	if oldSlug == newSlug {
 		return
 	}
@@ -225,14 +225,16 @@ func (h *Hub) NotifySlugChange(oldSlug, newSlug, newTitle string) {
 	h.mu.Unlock()
 
 	if !ok {
-		return // no active room, nothing to notify
+		return
 	}
 
 	msg := marshalEnvelope(MsgTypeSlugChanged, "server", map[string]string{
-		"slug":  newSlug,
-		"title": newTitle,
+		"id":      noteID,
+		"oldSlug": oldSlug,
+		"slug":    newSlug,
+		"title":   newTitle,
 	})
-	room.broadcast(msg, "") // send to everyone including the renaming client
+	room.broadcast(msg, "")
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

@@ -1013,6 +1013,7 @@ function saveNow() {
   .then(function(d){
     if (d.error){ setStatus('error'); notify(d.error,'var(--red)'); return; }
     var wasNew = !NOTE_ID;
+    var oldSlug = NOTE_SLUG;
     isDirty   = false;
     NOTE_ID   = d.id;
     NOTE_SLUG = d.slug;
@@ -1022,36 +1023,69 @@ function saveNow() {
     document.getElementById('toolbarTitle').textContent = d.title;
     var vl = document.getElementById('viewLink');
     if (vl) vl.href = '/note/'+d.slug;
-    var existing = document.querySelector('.note-item[data-id="'+NOTE_ID+'"]');
-    if (existing) {
-      existing.querySelector('.ni-title').textContent = d.title;
-    } else {
-      var list = document.querySelector('.note-list');
-      var noNotes = list.querySelector('div');
-      if (noNotes) noNotes.remove();
-      var a = document.createElement('a');
-      a.className = 'note-item active';
-      a.href = '/note/'+d.slug;
-      a.dataset.id = NOTE_ID;
-      var now = new Date();
-      var ts = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
-      a.innerHTML = '<span class="ni-title">'+d.title+'</span><span class="ni-date">'+ts+'</span>';
-      list.insertBefore(a, list.firstChild);
-      if (!document.getElementById('viewLink')) {
-        var toolbar = document.querySelector('.toolbar');
-        var viewA = document.createElement('a');
-        viewA.id='viewLink'; viewA.className='tb-btn'; viewA.href='/note/'+d.slug; viewA.textContent='View';
-        var delBtn = document.createElement('button');
-        delBtn.className='tb-btn danger'; delBtn.textContent='Delete';
-        delBtn.onclick = function(){ deleteNote(NOTE_ID); };
-        toolbar.appendChild(viewA); toolbar.appendChild(delBtn);
-      }
-    }
+    updateSidebarItem(NOTE_ID, d.slug, d.title, oldSlug, wasNew);
     if (wasNew && NOTE_SLUG) wsConnect(NOTE_SLUG);
   })
   .catch(function(){ setStatus('error'); });
 }
 window.addEventListener('beforeunload', function(){ if (isDirty) saveNow(); });
+
+// ─── Sidebar helpers ───────────────────────────────────────────────────────
+// updateSidebarItem handles all four cases:
+//   • new note (wasNew=true): insert entry at top
+//   • rename (oldSlug differs): update href + title, remove any ghost entry
+//   • title-only change: update title text in place
+//   • no change: no-op
+function updateSidebarItem(id, slug, title, oldSlug, wasNew) {
+  var list = document.querySelector('.note-list');
+  if (!list) return;
+
+  // Try to find existing entry by data-id, then by old slug href
+  var existing = id ? list.querySelector('.note-item[data-id="'+id+'"]') : null;
+  if (!existing && oldSlug) {
+    existing = list.querySelector('.note-item[href="/note/'+oldSlug+'"]');
+  }
+
+  // Remove any duplicate that has the old slug but different element
+  if (oldSlug && oldSlug !== slug) {
+    var stale = list.querySelector('.note-item[href="/note/'+oldSlug+'"]');
+    if (stale && stale !== existing) stale.remove();
+  }
+
+  if (existing) {
+    existing.href = '/note/'+slug;
+    if (id) existing.dataset.id = id;
+    existing.querySelector('.ni-title').textContent = title;
+    return;
+  }
+
+  // Insert new entry (first save or note missing from sidebar)
+  var noNotes = list.querySelector('div');
+  if (noNotes) noNotes.remove();
+
+  var a = document.createElement('a');
+  a.className = 'note-item active';
+  a.href = '/note/'+slug;
+  if (id) a.dataset.id = id;
+  var now = new Date();
+  var ts = now.getFullYear()+'-'
+    +String(now.getMonth()+1).padStart(2,'0')+'-'
+    +String(now.getDate()).padStart(2,'0')+' '
+    +String(now.getHours()).padStart(2,'0')+':'
+    +String(now.getMinutes()).padStart(2,'0');
+  a.innerHTML = '<span class="ni-title">'+title+'</span><span class="ni-date">'+ts+'</span>';
+  list.insertBefore(a, list.firstChild);
+
+  if (wasNew && !document.getElementById('viewLink')) {
+    var toolbar = document.querySelector('.toolbar');
+    var viewA = document.createElement('a');
+    viewA.id='viewLink'; viewA.className='tb-btn'; viewA.href='/note/'+slug; viewA.textContent='View';
+    var delBtn = document.createElement('button');
+    delBtn.className='tb-btn danger'; delBtn.textContent='Delete';
+    delBtn.onclick = function(){ deleteNote(NOTE_ID); };
+    toolbar.appendChild(viewA); toolbar.appendChild(delBtn);
+  }
+}
 
 // ─── Preview ──────────────────────────────────────────────────────────────
 function togglePreview() {
@@ -1125,17 +1159,17 @@ function wsConnect(slug) {
         renderRemoteCursors();
         break;
       case 'slug-changed':
-        var newSlug = env.payload.slug;
-        var newTitle = env.payload.title;
-        if (!newSlug || newSlug === NOTE_SLUG) break;
-        NOTE_SLUG = newSlug;
-        history.replaceState(null, '', '/edit/' + newSlug + (previewOn ? '#preview' : ''));
+        var p = env.payload;
+        if (!p.slug || p.slug === NOTE_SLUG) break;
+        var prevSlug = NOTE_SLUG;
+        NOTE_SLUG = p.slug;
+        // NOTE_ID may already be correct; use payload id as fallback
+        var itemId = NOTE_ID || p.id;
+        history.replaceState(null, '', '/edit/' + p.slug + (previewOn ? '#preview' : ''));
         var vl = document.getElementById('viewLink');
-        if (vl) vl.href = '/note/' + newSlug;
-        document.getElementById('toolbarTitle').textContent = newTitle || document.getElementById('toolbarTitle').textContent;
-        // Reconnect WS to new slug room (server already re-registered the room,
-        // but future reconnects need the right slug)
-        if (ws) ws._orgnotes_slug = newSlug;
+        if (vl) vl.href = '/note/' + p.slug;
+        if (p.title) document.getElementById('toolbarTitle').textContent = p.title;
+        updateSidebarItem(itemId, p.slug, p.title || '', p.oldSlug || prevSlug, false);
         break;
       case 'sync':
         // Late joiner receives current document text from server.

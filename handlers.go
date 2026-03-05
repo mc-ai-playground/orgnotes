@@ -160,7 +160,7 @@ func (s *server) handleSave(w http.ResponseWriter, r *http.Request) {
 
 	// If the slug changed, notify all WebSocket sessions so they update their URL.
 	if oldSlugStr != "" && oldSlugStr != n.Slug {
-		globalHub.NotifySlugChange(oldSlugStr, n.Slug, n.Title)
+		globalHub.NotifySlugChange(oldSlugStr, n.Slug, n.ID, n.Title)
 	}
 
 	_ = json.NewEncoder(w).Encode(map[string]string{
