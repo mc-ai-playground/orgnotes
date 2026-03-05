@@ -896,7 +896,7 @@ function touchCursor(id) {
 // Send our cursor position to other clients
 function sendCursor() {
   if (!ws || !wsReady || !myID) return;
-  wsSend({type:'cursor', payload:{pos: editor.selectionStart, id: myID}});
+  wsSend({type:'cursor', payload:{pos: editor.selectionStart, rev: localRev}});
 }
 
 // Transform a cursor position against an op (same logic as OT but just a position)
@@ -1309,13 +1309,24 @@ function wsConnect(slug) {
         break;
       case 'cursor':
         // Remote cursor position update.
+        // The position is in the sender's document coordinate space.
+        // We must transform it through any local ops the sender hasn't seen
+        // (i.e. everything in sentOps) so it lands correctly in our local doc.
         if (env.payload && env.from && env.from !== myID) {
-          var isNew = !remoteCursors[env.from];
-          if (isNew) {
+          if (!remoteCursors[env.from]) {
             remoteCursors[env.from] = {pos: -1, color: '#888', name: 'guest', idle: false};
           }
-          remoteCursors[env.from].pos = env.payload.pos != null ? env.payload.pos : -1;
-          touchCursor(env.from); // resets idle timer, label stays visible
+          var rawPos = env.payload.pos != null ? env.payload.pos : -1;
+          if (rawPos >= 0) {
+            // Transform through all local ops the sender hasn't yet seen
+            var cursorRev = env.payload.rev != null ? env.payload.rev : 0;
+            var unseen = sentOps.filter(function(s) { return s.rev >= cursorRev; });
+            for (var i = 0; i < unseen.length; i++) {
+              rawPos = transformCursorPos(rawPos, unseen[i].op);
+            }
+          }
+          remoteCursors[env.from].pos = rawPos;
+          touchCursor(env.from);
           renderRemoteCursors();
         }
         break;
