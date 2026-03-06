@@ -25,6 +25,8 @@
   </main>
 </div>
 <script>
+window.PAGE_MODE = 'view';
+window.ALL_NOTES_RO = [{{range .Notes}}{slug:"{{.Slug}}",title:"{{js .Title}}"},{{end}}];
 document.querySelectorAll('pre code').forEach(function(el) { hljs.highlightElement(el); });
 
 function setTheme(light) {

@@ -54,9 +54,7 @@
   z-index:9999; min-width:260px; max-height:200px; overflow-y:auto;
   font-family:var(--mono); font-size:.8rem; display:none;
 }
-.ac-item { padding:.3rem .8rem; cursor:pointer; color:var(--text); display:flex; justify-content:space-between; gap:1rem; align-items:baseline; }
-.ac-item:hover,.ac-item.sel { background:rgba(196,168,98,.15); color:var(--accent); }
-.ac-desc { color:var(--dim); font-size:.7rem; flex-shrink:0; }
+
 
 /* ── Save status ── */
 .save-status { font-size:.72rem; letter-spacing:.06em; padding:.2rem .5rem; border-radius:2px; }
@@ -185,11 +183,15 @@ html.light .my-identity:hover { background: rgba(0,0,0,.06); }
 </div>
 <div id="ac-popup"></div>
 
+
 <script>
 (function() {
 // ─── State ────────────────────────────────────────────────────────────────
+window.PAGE_MODE = 'edit';
 var NOTE_ID   = {{if .Note.ID}}"{{.Note.ID}}"{{else}}""{{end}};
 var NOTE_SLUG = {{if .Note.Slug}}"{{.Note.Slug}}"{{else}}""{{end}};
+// All notes for the note-link picker (Ctrl+N)
+var ALL_NOTES = [{{range .Notes}}{slug:"{{.Slug}}",title:"{{js .Title}}"},{{end}}];
 var previewOn = (function() {
   var stored = localStorage.getItem('preview');
   if (location.hash === '#preview') return true;
@@ -458,6 +460,146 @@ function acApply() {
   acHide();
 }
 
+// ─── Shortcuts & formatting ──────────────────────────────────────────────
+// wrapSelection wraps the current selection with open/close markers.
+// If nothing is selected, inserts open+close and places cursor between them.
+function wrapSelection(open, close) {
+  var s = editor.selectionStart, e = editor.selectionEnd;
+  var sel = editor.value.slice(s, e);
+  var replacement = open + sel + close;
+  editor.value = editor.value.slice(0, s) + replacement + editor.value.slice(e);
+  if (sel.length) {
+    editor.selectionStart = s;
+    editor.selectionEnd   = s + replacement.length;
+  } else {
+    editor.selectionStart = editor.selectionEnd = s + open.length;
+  }
+  onEditorInput();
+}
+
+// setHeading toggles a heading prefix on the current line.
+// Cycling: plain → h1 → h2 → h3 → plain, or jump straight to level.
+function setHeading(level) {
+  var s   = editor.selectionStart;
+  var val = editor.value;
+  var lineStart = val.lastIndexOf('\n', s - 1) + 1;
+  var lineEnd   = val.indexOf('\n', s);
+  if (lineEnd === -1) lineEnd = val.length;
+  var line = val.slice(lineStart, lineEnd);
+
+  // Strip any existing heading stars
+  var stripped = line.replace(/^\*+ /, '');
+  var prefix   = '*'.repeat(level) + ' ';
+  // Toggle off if already at this level
+  var newLine = (line === prefix + stripped) ? stripped : prefix + stripped;
+
+  editor.value = val.slice(0, lineStart) + newLine + val.slice(lineEnd);
+  var diff = newLine.length - line.length;
+  editor.selectionStart = editor.selectionEnd = Math.max(lineStart, s + diff);
+  onEditorInput();
+}
+
+// insertLink wraps selection as link label, prompting for URL.
+function insertLink() {
+  var s   = editor.selectionStart, e = editor.selectionEnd;
+  var sel = editor.value.slice(s, e);
+  var url = prompt('URL:', sel.startsWith('http') ? sel : 'https://');
+  if (!url) return;
+  var label    = sel && !sel.startsWith('http') ? sel : url;
+  var link     = '[[' + url + '][' + label + ']]';
+  editor.value = editor.value.slice(0, s) + link + editor.value.slice(e);
+  editor.selectionStart = editor.selectionEnd = s + link.length;
+  onEditorInput();
+}
+
+// insertCodeBlock wraps selection in a #+BEGIN_SRC block, prompting for lang.
+function insertCodeBlock() {
+  var s   = editor.selectionStart, e = editor.selectionEnd;
+  var sel = editor.value.slice(s, e);
+  var lang = prompt('Language (e.g. python, bash, js):', '');
+  if (lang === null) return;        // cancelled
+  var block = '#+BEGIN_SRC ' + (lang || 'text') + '\n' + sel + '\n#+END_SRC';
+  editor.value = editor.value.slice(0, s) + block + editor.value.slice(e);
+  // Place cursor inside the block, after the opening line
+  var innerStart = s + ('#+BEGIN_SRC ' + (lang || 'text') + '\n').length;
+  editor.selectionStart = editor.selectionEnd = sel ? s + block.length : innerStart;
+  onEditorInput();
+}
+
+// shiftHeading changes the heading level by delta (-1 = demote, +1 = promote).
+// Plain line + promote → h1; h1 + demote → plain.
+function shiftHeading(delta) {
+  var s   = editor.selectionStart;
+  var val = editor.value;
+  var lineStart = val.lastIndexOf('\n', s - 1) + 1;
+  var lineEnd   = val.indexOf('\n', s);
+  if (lineEnd === -1) lineEnd = val.length;
+  var line    = val.slice(lineStart, lineEnd);
+  var m       = line.match(/^(\*+) /);
+  var current = m ? m[1].length : 0;
+  var next    = Math.max(0, Math.min(6, current + delta));
+  var stripped = line.replace(/^\*+ /, '');
+  var newLine  = next > 0 ? '*'.repeat(next) + ' ' + stripped : stripped;
+  editor.value = val.slice(0, lineStart) + newLine + val.slice(lineEnd);
+  var diff = newLine.length - line.length;
+  editor.selectionStart = editor.selectionEnd = Math.max(lineStart, s + diff);
+  onEditorInput();
+}
+
+// insertNoteLink opens the note-picker popup and inserts [[file:slug][title]].
+var nlPickerOpen = false;
+var nlInsertPos = 0;
+
+function openNoteLinkPicker() {
+  var items = ALL_NOTES.filter(function(n){ return n.slug !== NOTE_SLUG; });
+  if (!items.length) { notify('No other notes yet.', 'var(--dim)'); return; }
+  nlInsertPos = editor.selectionStart;
+  nlPickerOpen = true;
+  openPicker({
+    label: 'Link note:',
+    notes: items,
+    onSelect: function(note) {
+      var link = '[[file:' + note.slug + '][' + note.title + ']]';
+      editor.focus();
+      editor.value = editor.value.slice(0, nlInsertPos) + link + editor.value.slice(nlInsertPos);
+      editor.selectionStart = editor.selectionEnd = nlInsertPos + link.length;
+      onEditorInput();
+      nlPickerOpen = false;
+    },
+    onClose: function() {
+      nlPickerOpen = false;
+      editor.focus();
+    },
+  });
+}
+
+function closeNLPicker() {
+  nlPickerOpen = false;
+  closePicker();
+  editor.focus();
+}
+
+function applyShortcut(action) {
+  switch (action) {
+    case 'bold':      wrapSelection('*', '*');     break;
+    case 'italic':    wrapSelection('/', '/');     break;
+    case 'underline': wrapSelection('_', '_');     break;
+    case 'code':      wrapSelection('=', '=');     break;
+    case 'strike':    wrapSelection('+', '+');     break;
+    case 'link':      insertLink();                break;
+    case 'h1':        setHeading(1);               break;
+    case 'h2':        setHeading(2);               break;
+    case 'h3':        setHeading(3);               break;
+    case 'codeblock':  insertCodeBlock();          break;
+    case 'hdown':      shiftHeading(-1);            break;
+    case 'hup':        shiftHeading(+1);            break;
+    case 'notelink':   openNoteLinkPicker();        break;
+    case 'save':       saveNow();                   break;
+    case 'preview':   togglePreview();             break;
+    case 'help':      openShortcuts();             break;
+  }
+}
+
 editor.addEventListener('keydown', function(e) {
   if (e.key === 'Tab') {
     e.preventDefault();
@@ -467,11 +609,48 @@ editor.addEventListener('keydown', function(e) {
     onEditorInput();
     return;
   }
+  // Note-link picker intercepts arrow/enter/escape when open
+  if (nlPickerOpen) {
+    if (e.key === 'Escape') { e.preventDefault(); closeNLPicker(); return; }
+    // Arrow/Enter are handled by the filter input's own keydown
+    return;
+  }
+  // Escape: go to view mode (only when note exists and no modal is open)
+  if (e.key === 'Escape' && NOTE_SLUG &&
+      !document.getElementById('sc-overlay').classList.contains('open')) {
+    e.preventDefault();
+    if (isDirty) saveNow().then(function(){ window.location.href = '/note/' + NOTE_SLUG; });
+    else window.location.href = '/note/' + NOTE_SLUG;
+    return;
+  }
   if (acVisible()) {
     if (e.key==='ArrowDown'){ e.preventDefault(); acMove(1); return; }
     if (e.key==='ArrowUp')  { e.preventDefault(); acMove(-1); return; }
     if (e.key==='Enter')    { e.preventDefault(); acApply(); return; }
     if (e.key==='Escape')   { acHide(); return; }
+  }
+  // Formatting shortcuts — Ctrl (or Cmd on Mac) combos
+  var ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl) {
+    var action = null;
+    // Shift combos must be checked before their plain counterparts
+    if      ((e.key === 'b' || e.key === 'B') && e.shiftKey)  action = 'codeblock';
+    else if ((e.key === 'i' || e.key === 'I') && e.shiftKey)  action = 'code';
+    else if ((e.key === 's' || e.key === 'S') && e.shiftKey)  action = 'strike';
+    else if ((e.key === 'n' || e.key === 'N') && e.shiftKey)  action = 'notelink';
+    else if ((e.key === 'e' || e.key === 'E') && e.shiftKey)  action = 'preview';
+    else if (e.key === 'b' || e.key === 'B')                  action = 'bold';
+    else if (e.key === 'i' || e.key === 'I')                  action = 'italic';
+    else if (e.key === 'u' || e.key === 'U')                  action = 'underline';
+    else if ((e.key === 's' || e.key === 'S') && !e.shiftKey) action = 'save';
+    else if (e.key === 'k' || e.key === 'K')                  action = 'link';
+    else if (e.key === '1')                                    action = 'h1';
+    else if (e.key === '2')                                    action = 'h2';
+    else if (e.key === '3')                                    action = 'h3';
+    else if (e.key === 'ArrowLeft'  && !e.shiftKey)            action = 'hdown';
+    else if (e.key === 'ArrowRight' && !e.shiftKey)            action = 'hup';
+    else if (e.key === '/')                                    action = 'help';
+    if (action) { e.preventDefault(); applyShortcut(action); return; }
   }
 });
 
@@ -730,6 +909,14 @@ function saveNow() {
     isDirty   = false;
     NOTE_ID   = d.id;
     NOTE_SLUG = d.slug;
+    // Keep ALL_NOTES in sync
+    if (wasNew) {
+      ALL_NOTES.unshift({slug: d.slug, title: d.title});
+    } else if (oldSlug !== d.slug) {
+      ALL_NOTES = ALL_NOTES.map(function(n){
+        return n.slug === oldSlug ? {slug: d.slug, title: d.title} : n;
+      });
+    }
     // If the server modified the body (e.g. injected #+CREATED:), update the
     // editor silently so the WS flush doesn't overwrite it with stale content.
     if (d.body && d.body !== editor.value) {
@@ -929,6 +1116,10 @@ function wsConnect(slug) {
         break;
       case 'slug-changed':
         var p = env.payload;
+        // Keep ALL_NOTES in sync for the note-link picker
+        ALL_NOTES = ALL_NOTES.map(function(n){
+          return n.slug === (p.oldSlug || p.slug) ? {slug: p.slug, title: p.title || n.title} : n;
+        });
         if (!p.slug || p.slug === NOTE_SLUG) break;
         var prevSlug = NOTE_SLUG;
         NOTE_SLUG = p.slug;
@@ -988,7 +1179,11 @@ function wsConnect(slug) {
         break;
       case 'note-created':
         if (env.payload && env.payload.id) {
-          // Skip if this is our own note (already handled in saveNow response)
+          // Keep ALL_NOTES in sync for the note-link picker
+          if (!ALL_NOTES.some(function(n){ return n.slug === env.payload.slug; })) {
+            ALL_NOTES.unshift({slug: env.payload.slug, title: env.payload.title || 'Untitled'});
+          }
+          // Skip sidebar update if this is our own note (already handled in saveNow response)
           if (env.payload.id === NOTE_ID || env.payload.slug === NOTE_SLUG) break;
           var list = document.querySelector('.note-list');
           if (list) {
@@ -1009,6 +1204,8 @@ function wsConnect(slug) {
       case 'note-deleted':
         // A note was deleted by another session — remove it from the sidebar.
         if (env.payload && env.payload.id) {
+          // Keep ALL_NOTES in sync
+          ALL_NOTES = ALL_NOTES.filter(function(n){ return n.slug !== env.payload.slug; });
           var item = document.querySelector('.note-item[data-id="'+env.payload.id+'"]');
           if (item) item.remove();
           // If the deleted note is the one we're currently editing, redirect home.
@@ -1137,13 +1334,10 @@ renderRemoteCursors();
 if (previewOn && editor.value) doPreview();
 if (NOTE_SLUG) wsConnect(NOTE_SLUG);
 
-// For new notes (no NOTE_ID yet), focus the editor and place cursor at end
-// so the user can start typing immediately.
-if (!NOTE_ID) {
-  editor.focus();
-  var len = editor.value.length;
-  editor.selectionStart = editor.selectionEnd = len;
-}
+// Always focus the editor on load so the user can start typing immediately.
+editor.focus();
+var len = editor.value.length;
+editor.selectionStart = editor.selectionEnd = len;
 
 })(); // end IIFE
 </script>

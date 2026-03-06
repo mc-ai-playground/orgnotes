@@ -159,8 +159,25 @@ func orgToHTML(body string) string {
 // HTML-escaped string.
 func inlineOrg(s string) string {
 	s = template.HTMLEscapeString(s)
-	s = reLink.ReplaceAllString(s, `<a href="$1">$2</a>`)
-	s = reLinkBare.ReplaceAllString(s, `<a href="$1">$1</a>`)
+	// Rewrite file: links to internal /note/ URLs
+	s = reLink.ReplaceAllStringFunc(s, func(m string) string {
+		parts := reLink.FindStringSubmatch(m)
+		if len(parts) < 3 { return m }
+		href := parts[1]
+		if strings.HasPrefix(href, "file:") {
+			href = "/note/" + href[5:]
+		}
+		return `<a href="` + href + `">` + parts[2] + `</a>`
+	})
+	s = reLinkBare.ReplaceAllStringFunc(s, func(m string) string {
+		parts := reLinkBare.FindStringSubmatch(m)
+		if len(parts) < 2 { return m }
+		href := parts[1]
+		if strings.HasPrefix(href, "file:") {
+			href = "/note/" + href[5:]
+		}
+		return `<a href="` + href + `">` + parts[1] + `</a>`
+	})
 	s = reBold.ReplaceAllString(s, `<strong>$1</strong>`)
 	s = reItalic.ReplaceAllString(s, `<em>$1</em>`)
 	s = reUnderline.ReplaceAllString(s, `<u>$1</u>`)

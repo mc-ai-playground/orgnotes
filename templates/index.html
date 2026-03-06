@@ -13,4 +13,8 @@
     </div>
   </main>
 </div>
+<script>
+window.PAGE_MODE = 'index';
+window.ALL_NOTES_RO = [{{range .Notes}}{slug:"{{.Slug}}",title:"{{js .Title}}"},{{end}}];
+</script>
 {{end}}
