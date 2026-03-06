@@ -270,11 +270,12 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
   #previewToggle { display: none; }          /* and its toggle */
 
   #hl-backdrop, #editor { font-size: .85rem; padding: .8rem 1rem; }
-  /* Note view: tighter padding */
+  /* Note view: full width, no min-width constraint */
   .note-view {
-    margin: 1.2rem auto;
-    padding: 0 1rem 3rem;
+    max-width: 100%;
     min-width: 0;
+    margin: 0;
+    padding: 1.2rem 1rem 3rem;
   }
 
   /* Preview pane in view mode: full width */
