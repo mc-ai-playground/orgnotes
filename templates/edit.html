@@ -447,11 +447,22 @@ function checkAC() {
 }
 function renderAC(w) {
   var r = editor.getBoundingClientRect();
-  // Position near cursor — approximate
   var lines = editor.value.slice(0, editor.selectionStart).split('\n');
-  var lineH = parseFloat(getComputedStyle(editor).lineHeight) || 24;
-  var top = r.top + (lines.length) * lineH - editor.scrollTop;
-  acPopup.style.top  = Math.min(top, window.innerHeight - 210) + 'px';
+  var cs        = getComputedStyle(editor);
+  var fontSize  = parseFloat(cs.fontSize) || 16;
+  var lineHRaw  = parseFloat(cs.lineHeight) || 1.75;
+  // Firefox returns the unitless multiplier (e.g. 1.75); Chrome returns pixels.
+  var lineH     = lineHRaw < 10 ? lineHRaw * fontSize : lineHRaw;
+  var pad       = parseFloat(cs.paddingTop) || 0;
+  // Bottom of current line in viewport coords
+  var lineBottom = r.top + pad + lines.length * lineH - editor.scrollTop;
+  var popupH     = Math.min(acItems.length * 34 + 4, 200);
+  // Show one full lineH gap below the current line; flip above if it won't fit
+  var spaceBelow = window.innerHeight - (lineBottom + lineH);
+  var top = spaceBelow >= popupH
+    ? lineBottom + lineH
+    : lineBottom - lineH - popupH - lineH;
+  acPopup.style.top  = top + 'px';
   acPopup.style.left = r.left + 16 + 'px';
   acPopup.style.display = 'block';
   acPopup.innerHTML = acItems.map(function(k, i){
@@ -633,6 +644,12 @@ editor.addEventListener('keydown', function(e) {
     // Arrow/Enter are handled by the filter input's own keydown
     return;
   }
+  if (acVisible()) {
+    if (e.key==='ArrowDown'){ e.preventDefault(); acMove(1); return; }
+    if (e.key==='ArrowUp')  { e.preventDefault(); acMove(-1); return; }
+    if (e.key==='Enter')    { e.preventDefault(); acApply(); return; }
+    if (e.key==='Escape')   { e.preventDefault(); acHide(); return; }
+  }
   // Escape: go to view mode (only when note exists and no modal is open)
   if (e.key === 'Escape' && NOTE_SLUG &&
       !document.getElementById('sc-overlay').classList.contains('open')) {
@@ -640,12 +657,6 @@ editor.addEventListener('keydown', function(e) {
     if (isDirty) saveNow().then(function(){ window.location.href = '/note/' + NOTE_SLUG; });
     else window.location.href = '/note/' + NOTE_SLUG;
     return;
-  }
-  if (acVisible()) {
-    if (e.key==='ArrowDown'){ e.preventDefault(); acMove(1); return; }
-    if (e.key==='ArrowUp')  { e.preventDefault(); acMove(-1); return; }
-    if (e.key==='Enter')    { e.preventDefault(); acApply(); return; }
-    if (e.key==='Escape')   { acHide(); return; }
   }
   // Formatting shortcuts — Ctrl (or Cmd on Mac) combos
   var ctrl = e.ctrlKey || e.metaKey;
