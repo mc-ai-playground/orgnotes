@@ -9,8 +9,11 @@ COPY . .
 RUN CGO_ENABLED=0 go build -ldflags "-s -w" -o /orgnotes .
 
 # ── Final stage ──────────────────────────────────────────────────────────────
-# scratch = empty image; the static binary is the entire container.
-FROM scratch
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends pandoc \
+ && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /orgnotes /orgnotes
 
