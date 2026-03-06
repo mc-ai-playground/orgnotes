@@ -35,6 +35,7 @@ func main() {
 	mux.HandleFunc("/api/save", s.handleSave)
 	mux.HandleFunc("/api/delete", s.handleDelete)
 	mux.HandleFunc("/api/preview", s.handlePreview)
+	mux.HandleFunc("/ws/", s.handleWS)
 
 	log.Printf("orgnotes listening on %s  (notes dir: %s)", *addr, *notesDir)
 	if err := http.ListenAndServe(*addr, mux); err != nil {

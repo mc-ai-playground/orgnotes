@@ -130,18 +130,7 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
   border-bottom: 1px solid var(--border);
 }
 
-#editor {
-  flex: 1;
-  background: var(--bg); color: var(--text);
-  font-family: var(--mono); font-size: .9rem; line-height: 1.75;
-  padding: 1.5rem 1.6rem;
-  border: none; outline: none; resize: none;
-  tab-size: 2;
-  overflow-y: auto;
-}
-
-/* CodeMirror-style syntax highlight overlay via textarea + highlight.js approach
-   We use a custom lightweight tokeniser in JS instead */
+/* CodeMirror 6 fills the .src-wrap container */
 
 .preview-pane {
   flex: 1; overflow-y: auto;
@@ -268,11 +257,7 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
   #previewPane { display: none !important; } /* hide preview on mobile */
   #previewToggle { display: none; }          /* and its toggle */
 
-  #hl-backdrop, #editor {
-    font-size: .85rem;
-    padding: .8rem 1rem;
-  }
-
+  #hl-backdrop, #editor { font-size: .85rem; padding: .8rem 1rem; }
   /* Note view: tighter padding */
   .note-view {
     margin: 1.2rem auto;
@@ -446,106 +431,90 @@ const editTpl = `{{define "edit"}}
 .editor-wrap { position: relative; overflow: hidden; }
 .pane { display: flex; flex-direction: column; min-width: 0; }
 
-/* ── Syntax-highlighted textarea trick ──────────────────────────────────────
-   A <div> sits behind a transparent <textarea>. They share identical font/
-   size/padding so they scroll in sync. The div renders coloured HTML; the
-   textarea captures input and stays invisible except for the caret.        */
-.src-wrap {
-  flex: 1;
-  position: relative;
-  overflow: hidden;
-  background: var(--bg);
-}
+.src-wrap { flex:1; position:relative; overflow:hidden; background:var(--bg); }
 #hl-backdrop, #editor {
-  position: absolute; inset: 0;
-  font-family: var(--mono);
-  font-size: .9rem;
-  line-height: 1.75;
-  padding: 1.2rem 1.6rem;
-  margin: 0;
-  border: none;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  overflow: auto;
-  tab-size: 2;
-  box-sizing: border-box;
+  position:absolute; inset:0;
+  font-family:var(--mono); font-size:.9rem; line-height:1.75;
+  padding:1.2rem 1.6rem; margin:0; border:none;
+  white-space:pre-wrap; word-wrap:break-word;
+  overflow:auto; tab-size:2; box-sizing:border-box;
 }
-#hl-backdrop {
-  color: var(--text);
-  background: var(--bg);
-  pointer-events: none;
-  z-index: 1;
-}
-#editor {
-  color: transparent;
-  background: transparent;
-  caret-color: var(--accent);
-  resize: none;
-  outline: none;
-  z-index: 2;
-  spellcheck: false;
-}
+#hl-backdrop { color:var(--text); background:var(--bg); pointer-events:none; z-index:1; }
+#editor { color:transparent; background:transparent; caret-color:var(--accent); resize:none; outline:none; z-index:2; }
 
 /* ── Org-mode token colours ── */
-/* IMPORTANT: no font-size, padding, margin, border, or background on any
-   span inside #hl-backdrop — they shift glyph positions vs the textarea   */
-.o-h1 { color: var(--accent); font-weight: 700; }
-.o-h2 { color: var(--accent); font-weight: 700; }
-.o-h3 { color: var(--accent2); font-weight: 600; }
-.o-h4 { color: var(--accent2); font-weight: 600; }
-.o-h5,.o-h6 { color: var(--dim); font-weight: 600; }
-.o-stars { color: var(--muted); font-weight: 400; }
-.o-kw-key { color: var(--muted); }
-.o-kw-val { color: var(--dim); }
-.o-blk-delim { color: var(--muted); font-style: italic; }
-.o-bold      { color: var(--text); font-weight: 700; }
-.o-italic    { color: var(--accent2); font-style: italic; }
-.o-under     { color: var(--text); text-decoration: underline; }
-.o-strike    { color: var(--muted); text-decoration: line-through; }
-.o-code      { color: var(--accent2); }
-.o-verb      { color: var(--accent2); }
-.o-link-br   { color: var(--muted); }
-.o-link-url  { color: var(--accent); }
-.o-link-desc { color: var(--accent); text-decoration: underline; }
-.o-bullet    { color: var(--accent); font-weight: 700; }
-.o-tag       { color: var(--dim); }
-.o-todo      { color: var(--red); font-weight: 700; }
-.o-done      { color: var(--accent2); font-weight: 700; }
-.o-comment   { color: var(--muted); font-style: italic; }
+.o-h1,.o-h2   { color:var(--accent);  font-weight:700; }
+.o-h3,.o-h4   { color:var(--accent2); font-weight:600; }
+.o-h5,.o-h6   { color:var(--dim);     font-weight:600; }
+.o-stars       { color:var(--muted);   font-weight:400; }
+.o-kw-key      { color:var(--muted); }
+.o-kw-val      { color:var(--dim); }
+.o-blk-delim   { color:var(--muted);   font-style:italic; }
+.o-bold        { color:var(--text);    font-weight:700; }
+.o-italic      { color:var(--accent2); font-style:italic; }
+.o-strike      { color:var(--muted);   text-decoration:line-through; }
+.o-code,.o-verb{ color:var(--accent2); }
+.o-link-br     { color:var(--muted); }
+.o-link-url    { color:var(--accent); }
+.o-link-desc   { color:var(--accent);  text-decoration:underline; }
+.o-bullet      { color:var(--accent);  font-weight:700; }
+.o-todo        { color:var(--red);     font-weight:700; }
+.o-done        { color:var(--accent2); font-weight:700; }
+.o-comment     { color:var(--muted);   font-style:italic; }
 
-/* ── Autocomplete popup ── */
+/* ── Autocomplete ── */
 #ac-popup {
-  position: fixed;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  box-shadow: 0 8px 28px rgba(0,0,0,.4);
-  z-index: 9999;
-  min-width: 260px;
-  max-height: 200px;
-  overflow-y: auto;
-  font-family: var(--mono);
-  font-size: .8rem;
-  display: none;
+  position:fixed; background:var(--surface); border:1px solid var(--border);
+  border-radius:4px; box-shadow:0 8px 28px rgba(0,0,0,.4);
+  z-index:9999; min-width:260px; max-height:200px; overflow-y:auto;
+  font-family:var(--mono); font-size:.8rem; display:none;
 }
-.ac-item {
-  padding: .3rem .8rem;
-  cursor: pointer;
-  color: var(--text);
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: baseline;
-}
-.ac-item:hover, .ac-item.sel { background: rgba(196,168,98,.15); color: var(--accent); }
-.ac-desc { color: var(--dim); font-size: .7rem; flex-shrink: 0; }
+.ac-item { padding:.3rem .8rem; cursor:pointer; color:var(--text); display:flex; justify-content:space-between; gap:1rem; align-items:baseline; }
+.ac-item:hover,.ac-item.sel { background:rgba(196,168,98,.15); color:var(--accent); }
+.ac-desc { color:var(--dim); font-size:.7rem; flex-shrink:0; }
 
 /* ── Save status ── */
-.save-status { font-size: .72rem; letter-spacing: .06em; padding: .2rem .5rem; border-radius: 2px; }
-.save-status.saved   { color: var(--dim); }
-.save-status.pending { color: var(--accent); }
-.save-status.saving  { color: var(--accent2); }
-.save-status.error   { color: var(--red); }
+.save-status { font-size:.72rem; letter-spacing:.06em; padding:.2rem .5rem; border-radius:2px; }
+.save-status.saved   { color:var(--dim); }
+.save-status.pending { color:var(--accent); }
+.save-status.saving  { color:var(--accent2); }
+.save-status.error   { color:var(--red); }
+
+/* ── Presence indicators ── */
+#presence { display:flex; align-items:center; gap:.3rem; }
+.presence-dot { width:10px; height:10px; border-radius:50%; opacity:.85; transition:opacity .3s; position:relative; }
+.presence-dot[title]:hover::after {
+  content:attr(title); position:absolute; bottom:14px; left:50%;
+  transform:translateX(-50%); background:var(--surface); border:1px solid var(--border);
+  color:var(--text); font-size:.7rem; padding:.15rem .4rem;
+  border-radius:3px; white-space:nowrap; pointer-events:none;
+}
+
+/* ── Remote cursors ── */
+.r-caret {
+  display: inline-block;
+  width: 0;
+  position: relative;
+  /* The visible caret line — set via border-left in JS */
+  border-left: 2px solid;
+  /* Prevent the zero-width element from collapsing line height */
+  height: 1em;
+  vertical-align: text-bottom;
+  pointer-events: none;
+}
+.r-caret-label {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  font-size: .6rem;
+  line-height: 1.2;
+  padding: .05em .3em;
+  border-radius: 2px 2px 2px 0;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  /* color set via background in JS */
+}
 </style>
 
 <div class="shell">
@@ -555,6 +524,7 @@ const editTpl = `{{define "edit"}}
       <button id="menu-btn" onclick="openSidebar()" aria-label="Menu">☰</button>
       <span class="toolbar-title" id="toolbarTitle">{{if .Note.ID}}{{.Note.Title}}{{else}}New Note{{end}}</span>
       <span class="save-status saved" id="saveStatus">saved</span>
+      <div id="presence"></div>
       <button class="tb-btn" id="previewToggle" onclick="togglePreview()">Preview</button>
       {{if .Note.ID}}
       <a class="tb-btn" href="/note/{{.Note.Slug}}" id="viewLink">View</a>
@@ -585,24 +555,237 @@ var NOTE_ID   = {{if .Note.ID}}"{{.Note.ID}}"{{else}}""{{end}};
 var NOTE_SLUG = {{if .Note.Slug}}"{{.Note.Slug}}"{{else}}""{{end}};
 var previewOn = (function() {
   var stored = localStorage.getItem('preview');
-  // Hash in URL takes precedence (e.g. shared/bookmarked link)
   if (location.hash === '#preview') return true;
   if (location.hash === '#nopreview') return false;
-  // Otherwise use stored pref, defaulting to true
   return stored === null ? true : stored === 'true';
 }());
 var previewTimer, saveTimer;
-var isDirty   = false;
+var isDirty = false;
+var myID = null, myColor = null;
+var ws = null, wsReady = false;
 
+// ─── DOM refs ────────────────────────────────────────────────────────────
 var editor   = document.getElementById('editor');
 var backdrop = document.getElementById('hl-backdrop');
-var popup    = document.getElementById('ac-popup');
+var previewPane    = document.getElementById('previewPane');
+var previewContent = document.getElementById('previewContent');
 
-// ─── Load initial content ─────────────────────────────────────────────────
+// Initial content
 editor.value = {{.BodyJSON}};
-syncHighlight();
 
-// ─── Tab key → insert tab, not focus-change ───────────────────────────────
+// ─── Org-mode syntax highlighting ────────────────────────────────────────
+var HL = [
+  [/^(\*{1,6}) (.+)$/,       function(m){ return '<span class="o-stars">'+esc(m[1])+'</span> <span class="o-h'+m[1].length+'">'+inlineHL(m[2])+'</span>'; }],
+  [/^#\+(\w+):\s*(.*)$/,     function(m){ return '<span class="o-kw-key">#+'+esc(m[1])+': </span><span class="o-kw-val">'+esc(m[2])+'</span>'; }],
+  [/^(#\+(?:BEGIN|END)_\w+.*)$/i, function(m){ return '<span class="o-blk-delim">'+esc(m[1])+'</span>'; }],
+  [/^(\s*[-+]\s|\s*\d+\.\s)(.*)$/, function(m){ return '<span class="o-bullet">'+esc(m[1])+'</span>'+inlineHL(m[2]); }],
+  [/^(#\s.*)$/,              function(m){ return '<span class="o-comment">'+esc(m[1])+'</span>'; }],
+];
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function inlineHL(s){
+  return esc(s)
+    .replace(/\*([^*\n]+)\*/g,   '<span class="o-bold">*$1*</span>')
+    .replace(/\/([^/\n]+)\//g,   '<span class="o-italic">/$1/</span>')
+    .replace(/=([^=\n]+)=/g,     '<span class="o-code">=$1=</span>')
+    .replace(/~([^~\n]+)~/g,     '<span class="o-verb">~$1~</span>')
+    .replace(/\+([^+\n]+)\+/g,   '<span class="o-strike">+$1+</span>')
+    .replace(/\[\[([^\]]*)\]\[([^\]]*)\]\]/g, '<span class="o-link-br">[[</span><span class="o-link-url">$1</span><span class="o-link-br">][</span><span class="o-link-desc">$2</span><span class="o-link-br">]]</span>')
+    .replace(/\bTODO\b/g,        '<span class="o-todo">TODO</span>')
+    .replace(/\bDONE\b/g,        '<span class="o-done">DONE</span>');
+}
+function highlightLine(line){
+  for (var i=0; i<HL.length; i++){
+    var m = line.match(HL[i][0]);
+    if (m) return HL[i][1](m);
+  }
+  return inlineHL(line);
+}
+function syncHighlight(){
+  backdrop.innerHTML = editor.value.split('\n').map(highlightLine).join('\n') + '\n';
+}
+function syncScroll(){
+  backdrop.scrollTop  = editor.scrollTop;
+  backdrop.scrollLeft = editor.scrollLeft;
+}
+
+// ─── OT ──────────────────────────────────────────────────────────────────
+// Each client keeps a sequential revision number and a log of ops it has
+// sent. When a remote op arrives stamped with the sender's revision, we
+// know exactly which of our local ops it hasn't seen and transform against
+// those only.
+//
+// Op: { type:'insert'|'delete', pos:int, chars:string, len:int,
+//       rev:int,   ← sender's rev at time of sending
+//       from:string }
+
+var localRev = 0;        // increments each time we send an op
+var sentOps  = [];       // [{op, rev}] — our sent ops in order
+
+// Transform op b as if op a happened first at the same document state.
+function xform(b, a) {
+  var b2 = Object.assign({}, b);
+  if (a.type === 'insert') {
+    if (b2.type === 'insert') {
+      if (a.pos < b2.pos || (a.pos === b2.pos && a.from < b2.from))
+        b2.pos += a.chars.length;
+    } else { // b2 is delete
+      if (a.pos <= b2.pos) b2.pos += a.chars.length;
+    }
+  } else { // a is delete
+    if (b2.type === 'insert') {
+      if (a.pos < b2.pos) b2.pos = Math.max(a.pos, b2.pos - a.len);
+    } else { // both delete
+      if (a.pos < b2.pos) {
+        var overlap = Math.min(a.pos + a.len, b2.pos) - a.pos;
+        b2.pos = Math.max(a.pos, b2.pos - a.len);
+        b2.len = Math.max(0, b2.len - Math.max(0,
+          Math.min(a.pos + a.len, b2.pos + b2.len) - Math.max(a.pos, b2.pos)));
+      } else if (a.pos >= b2.pos && a.pos < b2.pos + b2.len) {
+        // a starts inside b — shrink b
+        b2.len = Math.max(0, b2.len - Math.min(a.len, b2.pos + b2.len - a.pos));
+      }
+    }
+  }
+  return b2;
+}
+
+function applyOp(text, op) {
+  if (op.type === 'insert') {
+    return text.slice(0, op.pos) + op.chars + text.slice(op.pos);
+  } else {
+    var len = Math.min(op.len, text.length - op.pos);
+    return text.slice(0, op.pos) + text.slice(op.pos + len);
+  }
+}
+
+// Apply a remote op, transforming it against any local ops the sender
+// hasn't seen (i.e. ops we sent after the sender's revision).
+function applyRemoteOp(op) {
+  // Find local ops sent after op.rev (the sender's revision when they sent it)
+  var unseen = sentOps.filter(function(s) { return s.rev >= op.rev; });
+  var transformed = op;
+  for (var i = 0; i < unseen.length; i++) {
+    transformed = xform(transformed, unseen[i].op);
+  }
+
+  var sel = editor.selectionStart;
+  editor.value = applyOp(editor.value, transformed);
+  lastValue = editor.value;
+
+  // Nudge cursor
+  if (transformed.type === 'insert') {
+    if (transformed.pos <= sel) sel += transformed.chars.length;
+  } else {
+    if (transformed.pos < sel)
+      sel = Math.max(transformed.pos, sel - transformed.len);
+  }
+  editor.selectionStart = editor.selectionEnd = sel;
+  transformRemoteCursors(transformed); // keep remote carets in the right place
+  renderRemoteCursors();
+  schedulePreview();
+}
+
+// ─── Local edit → op generation ──────────────────────────────────────────
+var lastValue = editor.value;
+
+function diffToOp(oldVal, newVal) {
+  if (newVal === oldVal) return null;
+  var pre = 0;
+  while (pre < oldVal.length && pre < newVal.length && oldVal[pre] === newVal[pre]) pre++;
+  var oldSuf = oldVal.length, newSuf = newVal.length;
+  while (oldSuf > pre && newSuf > pre && oldVal[oldSuf-1] === newVal[newSuf-1]){ oldSuf--; newSuf--; }
+  var deleted  = oldVal.slice(pre, oldSuf);
+  var inserted = newVal.slice(pre, newSuf);
+  var ops = [];
+  if (deleted.length)  ops.push({type:'delete', pos:pre, len:deleted.length});
+  if (inserted.length) ops.push({type:'insert', pos:pre, chars:inserted});
+  return ops.length ? ops : null;
+}
+
+function onEditorInput() {
+  var newVal = editor.value;
+  if (newVal === lastValue) return;
+  var ops = diffToOp(lastValue, newVal);
+  lastValue = newVal;
+  renderRemoteCursors();
+  checkAC();
+  markDirty();
+  schedulePreview();
+  if (!ops || !ws || !wsReady || !myID) return;
+  ops.forEach(function(op) {
+    op.rev  = localRev;
+    op.from = myID;
+    sentOps.push({op: op, rev: localRev});
+    localRev++;
+    // Keep sentOps from growing unboundedly — trim old entries
+    if (sentOps.length > 500) sentOps.splice(0, sentOps.length - 500);
+    wsSend({type:'op', payload: op});
+  });
+}
+
+// ─── Autocomplete ─────────────────────────────────────────────────────────
+var orgKeywords = [
+  ['#+TITLE:',    'Document title'],
+  ['#+AUTHOR:',   'Author name'],
+  ['#+DATE:',     'Date'],
+  ['#+STARTUP:',  'Startup options'],
+  ['#+FILETAGS:', 'File-level tags'],
+  ['#+BEGIN_SRC', 'Source block'],
+  ['#+END_SRC',   'End source block'],
+  ['#+BEGIN_QUOTE','Quote block'],
+  ['#+END_QUOTE', 'End quote block'],
+  ['#+BEGIN_EXAMPLE','Example block'],
+  ['#+END_EXAMPLE','End example block'],
+];
+var acPopup = document.getElementById('ac-popup');
+var acItems = [], acSel = -1;
+
+function getWordBefore() {
+  var s = editor.selectionStart;
+  var line = editor.value.lastIndexOf('\n', s-1);
+  return editor.value.slice(line+1, s);
+}
+function checkAC() {
+  var w = getWordBefore();
+  if (!w.startsWith('#')) { acHide(); return; }
+  acItems = orgKeywords.filter(function(k){ return k[0].toLowerCase().startsWith(w.toLowerCase()); });
+  if (!acItems.length) { acHide(); return; }
+  acSel = 0;
+  renderAC(w);
+}
+function renderAC(w) {
+  var r = editor.getBoundingClientRect();
+  // Position near cursor — approximate
+  var lines = editor.value.slice(0, editor.selectionStart).split('\n');
+  var lineH = parseFloat(getComputedStyle(editor).lineHeight) || 24;
+  var top = r.top + (lines.length) * lineH - editor.scrollTop;
+  acPopup.style.top  = Math.min(top, window.innerHeight - 210) + 'px';
+  acPopup.style.left = r.left + 16 + 'px';
+  acPopup.style.display = 'block';
+  acPopup.innerHTML = acItems.map(function(k, i){
+    return '<div class="ac-item'+(i===acSel?' sel':'')+'" data-i="'+i+'">'+
+      k[0]+'<span class="ac-desc">'+k[1]+'</span></div>';
+  }).join('');
+  acPopup.querySelectorAll('.ac-item').forEach(function(el){
+    el.addEventListener('mousedown', function(e){ e.preventDefault(); acApply(); });
+    el.addEventListener('mouseover', function(){ acSel=+el.dataset.i; renderAC(w); });
+  });
+}
+function acHide() { acPopup.style.display='none'; acItems=[]; acSel=-1; }
+function acVisible() { return acPopup.style.display==='block'; }
+function acMove(d) { acSel=(acSel+d+acItems.length)%acItems.length; renderAC(getWordBefore()); }
+function acApply() {
+  if (acSel<0||!acItems.length) return;
+  var w = getWordBefore();
+  var completion = acItems[acSel][0];
+  var s = editor.selectionStart;
+  var lineStart = editor.value.lastIndexOf('\n', s-1)+1;
+  editor.value = editor.value.slice(0, lineStart) + completion + editor.value.slice(s);
+  editor.selectionStart = editor.selectionEnd = lineStart + completion.length;
+  onEditorInput();
+  acHide();
+}
+
 editor.addEventListener('keydown', function(e) {
   if (e.key === 'Tab') {
     e.preventDefault();
@@ -613,314 +796,230 @@ editor.addEventListener('keydown', function(e) {
     return;
   }
   if (acVisible()) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); acMove(1); return; }
-    if (e.key === 'ArrowUp')   { e.preventDefault(); acMove(-1); return; }
-    if (e.key === 'Enter')     { e.preventDefault(); acApply(); return; }
-    if (e.key === 'Escape')    { acHide(); return; }
+    if (e.key==='ArrowDown'){ e.preventDefault(); acMove(1); return; }
+    if (e.key==='ArrowUp')  { e.preventDefault(); acMove(-1); return; }
+    if (e.key==='Enter')    { e.preventDefault(); acApply(); return; }
+    if (e.key==='Escape')   { acHide(); return; }
   }
 });
 
 editor.addEventListener('input', onEditorInput);
 editor.addEventListener('scroll', syncScroll);
-editor.addEventListener('click', checkAC);
-editor.addEventListener('keyup', function(e) {
+editor.addEventListener('click', function(){ checkAC(); sendCursor(); });
+editor.addEventListener('keyup', function(e){
   if (!['ArrowDown','ArrowUp','Enter','Escape','Tab'].includes(e.key)) checkAC();
+  sendCursor();
 });
+editor.addEventListener('select', sendCursor);
 
-function onEditorInput() {
-  syncHighlight();
-  checkAC();
-  markDirty();
-  schedulePreview();
+// ─── Remote cursor overlay ────────────────────────────────────────────────
+var remoteCursors = {}; // id → { pos, color, name }
+
+// Send our cursor position to other clients
+function sendCursor() {
+  if (!ws || !wsReady || !myID) return;
+  wsSend({type:'cursor', payload:{pos: editor.selectionStart, id: myID}});
 }
 
-// ─── Sync scroll between textarea and backdrop ────────────────────────────
-function syncScroll() {
-  backdrop.scrollTop  = editor.scrollTop;
-  backdrop.scrollLeft = editor.scrollLeft;
-}
-
-// ─── Org-mode syntax highlighter (runs on every keystroke) ───────────────
-function esc(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
-
-function highlightOrg(text) {
-  var lines = text.split('\n');
-  var out = [];
-  var inSrc = false;
-
-  for (var i = 0; i < lines.length; i++) {
-    var raw  = lines[i];
-    var trim = raw.trimStart();
-    var line;
-
-    // Track source blocks (don't highlight inside)
-    if (/^\s*#\+BEGIN_/i.test(raw)) {
-      line = '<span class="o-blk-delim">' + esc(raw) + '</span>';
-      inSrc = true;
-      out.push(line); continue;
-    }
-    if (/^\s*#\+END_/i.test(raw)) {
-      line = '<span class="o-blk-delim">' + esc(raw) + '</span>';
-      inSrc = false;
-      out.push(line); continue;
-    }
-    if (inSrc) {
-      out.push('<span class="o-comment">' + esc(raw) + '</span>'); continue;
-    }
-
-    // Comment lines
-    if (/^\s*#[^+]/.test(raw)) {
-      out.push('<span class="o-comment">' + esc(raw) + '</span>'); continue;
-    }
-
-    // Headings  * ** ***
-    var hm = trim.match(/^(\*+)(\s+)(.*)/);
-    if (hm) {
-      var lvl  = Math.min(hm[1].length, 6);
-      var rest = hm[3];
-      var starsHtml = '<span class="o-stars">' + esc(hm[1]) + '</span>';
-      // TODO/DONE at start of heading text
-      var todoHtml = '';
-      var tdm = rest.match(/^(TODO|FIXME|WAITING|CANCELLED)\b/);
-      var dnm = rest.match(/^(DONE|CLOSED)\b/);
-      if (tdm) {
-        todoHtml = '<span class="o-todo">' + esc(tdm[1]) + '</span>';
-        rest = rest.slice(tdm[1].length);
-      } else if (dnm) {
-        todoHtml = '<span class="o-done">' + esc(dnm[1]) + '</span>';
-        rest = rest.slice(dnm[1].length);
-      }
-      // Tags at end
-      var tagHtml = '';
-      var tagm = rest.match(/^(.*?)(\s+)(:[A-Za-z0-9_@#%:]+:)\s*$/);
-      if (tagm) {
-        tagHtml = '&#160;<span class="o-tag">' + esc(tagm[3]) + '</span>';
-        rest = tagm[1];
-      }
-      line = starsHtml + esc(hm[2]) + todoHtml +
-             '<span class="o-h' + lvl + '">' + inlineOrg(rest) + tagHtml + '</span>';
-      out.push(line); continue;
-    }
-
-    // #+KEY: val
-    var kwm = trim.match(/^(#\+[A-Za-z_]+)(:)(.*)/);
-    if (kwm) {
-      line = '<span class="o-kw-key">' + esc(kwm[1]) + ':' + '</span>' +
-             '<span class="o-kw-val">' + esc(kwm[3]) + '</span>';
-      // preserve leading whitespace
-      var indent = raw.slice(0, raw.length - trim.length);
-      out.push(esc(indent) + line); continue;
-    }
-
-    // List bullets - + 1.
-    var bm = raw.match(/^(\s*)([-+]|\d+[.)]) /);
-    if (bm) {
-      var bulletPart = '<span class="o-bullet">' + esc(bm[2]) + '</span> ';
-      var rest2 = raw.slice(bm[1].length + bm[2].length + 1);
-      out.push(esc(bm[1]) + bulletPart + inlineOrg(rest2)); continue;
-    }
-
-    out.push(inlineOrg(raw));
+// Transform a cursor position against an op (same logic as OT but just a position)
+function transformCursorPos(pos, op) {
+  if (op.type === 'insert') {
+    if (op.pos <= pos) return pos + op.chars.length;
+  } else {
+    if (op.pos < pos) return Math.max(op.pos, pos - op.len);
   }
-  // trailing newline so caret on last line shows correctly
-  return out.join('\n') + '\n';
+  return pos;
 }
 
-function inlineOrg(s) {
-  // Process inline markup left-to-right with a tiny state machine
-  // We escape first then apply patterns on escaped text — but we must
-  // be careful to only escape the literal text portions.
-  var result = '';
-  var i = 0;
-  var e = s; // we'll work on raw and escape as we emit
-
-  // Pattern table: [regex, open-tag, close-tag, group-for-content]
-  // We collect all match positions and pick leftmost, then recurse.
-  var patterns = [
-    { re: /~([^~\n]+)~/,       open: '<span class="o-verb">~',  close: '~</span>' },
-    { re: /=([^=\n]+)=/,       open: '<span class="o-code">=',  close: '=</span>' },
-    { re: /\*([^*\n]+)\*/,     open: '<span class="o-bold">*',  close: '*</span>' },
-    { re: /\/([^\/\n]+)\//,    open: '<span class="o-italic">/', close: '/</span>' },
-    { re: /_([^_\n]+)_/,       open: '<span class="o-under">_', close: '_</span>' },
-    { re: /\+([^+\n]+)\+/,     open: '<span class="o-strike">+',close: '+</span>' },
-    { re: /\[\[([^\]]+)\]\[([^\]]+)\]\]/, fn: function(m) {
-      return '<span class="o-link-br">[[</span><span class="o-link-url">' + esc(m[1]) + '</span><span class="o-link-br">][</span><span class="o-link-desc">' + esc(m[2]) + '</span><span class="o-link-br">]]</span>';
-    }},
-    { re: /\[\[([^\]]+)\]\]/, fn: function(m) {
-      return '<span class="o-link-br">[[</span><span class="o-link-url">' + esc(m[1]) + '</span><span class="o-link-br">]]</span>';
-    }},
-  ];
-
-  var remaining = s;
-  var html = '';
-  while (remaining.length > 0) {
-    var best = null, bestIdx = Infinity;
-    for (var pi = 0; pi < patterns.length; pi++) {
-      var m = patterns[pi].re.exec(remaining);
-      if (m && m.index < bestIdx) { best = { p: patterns[pi], m: m }; bestIdx = m.index; }
+// When we apply a remote op, nudge all remote cursors through it too
+function transformRemoteCursors(op) {
+  Object.keys(remoteCursors).forEach(function(id) {
+    if (remoteCursors[id].pos >= 0) {
+      remoteCursors[id].pos = transformCursorPos(remoteCursors[id].pos, op);
     }
-    if (!best) { html += esc(remaining); break; }
-    // emit text before match
-    html += esc(remaining.slice(0, bestIdx));
-    var p = best.p, m = best.m;
-    if (p.fn) {
-      html += p.fn(m);
-    } else {
-      html += p.open + esc(m[1]) + p.close;
-    }
-    remaining = remaining.slice(bestIdx + m[0].length);
-  }
-  return html;
-}
-
-function syncHighlight() {
-  backdrop.innerHTML = highlightOrg(editor.value);
-  syncScroll();
-}
-
-// ─── Autocomplete ─────────────────────────────────────────────────────────
-var AC_ITEMS = [
-  {l:'#+TITLE:',d:'Document title'}, {l:'#+AUTHOR:',d:'Author name'},
-  {l:'#+DATE:',d:'Date'}, {l:'#+EMAIL:',d:'Email'},
-  {l:'#+DESCRIPTION:',d:'Description'}, {l:'#+TAGS:',d:'Tags'},
-  {l:'#+LANGUAGE:',d:'Language'}, {l:'#+OPTIONS:',d:'Export options'},
-  {l:'#+STARTUP:',d:'Startup opts'}, {l:'#+FILETAGS:',d:'File tags'},
-  {l:'#+CATEGORY:',d:'Agenda category'}, {l:'#+PROPERTY:',d:'Property'},
-  {l:'#+TODO:',d:'TODO keywords'}, {l:'#+PRIORITIES:',d:'Priorities'},
-  {l:'#+COLUMNS:',d:'Column format'}, {l:'#+CAPTION:',d:'Caption'},
-  {l:'#+NAME:',d:'Element name'}, {l:'#+ATTR_HTML:',d:'HTML attributes'},
-  {l:'#+INCLUDE:',d:'Include file'}, {l:'#+SETUPFILE:',d:'Setup file'},
-  {l:'#+RESULTS:',d:'Block results'}, {l:'#+CALL:',d:'Call code block'},
-  {l:'#+TBLFM:',d:'Table formula'}, {l:'#+CONSTANTS:',d:'Constants'},
-  {l:'#+BEGIN_SRC',d:'Source block',s:'#+BEGIN_SRC \n\n#+END_SRC'},
-  {l:'#+BEGIN_QUOTE',d:'Quote block',s:'#+BEGIN_QUOTE\n\n#+END_QUOTE'},
-  {l:'#+BEGIN_EXAMPLE',d:'Example block',s:'#+BEGIN_EXAMPLE\n\n#+END_EXAMPLE'},
-  {l:'#+BEGIN_VERSE',d:'Verse block',s:'#+BEGIN_VERSE\n\n#+END_VERSE'},
-  {l:'#+BEGIN_CENTER',d:'Center block',s:'#+BEGIN_CENTER\n\n#+END_CENTER'},
-  {l:'#+BEGIN_COMMENT',d:'Comment block',s:'#+BEGIN_COMMENT\n\n#+END_COMMENT'},
-  {l:'#+END_SRC',d:'End source'}, {l:'#+END_QUOTE',d:'End quote'},
-  {l:'#+END_EXAMPLE',d:'End example'}, {l:'#+END_VERSE',d:'End verse'},
-  {l:'#+END_CENTER',d:'End center'}, {l:'#+END_COMMENT',d:'End comment'},
-];
-
-var acMatches = [], acIdx = 0, acLineStart = 0, acPrefixLen = 0;
-
-function getCaretInfo() {
-  var pos = editor.selectionStart;
-  var text = editor.value;
-  var lineStart = text.lastIndexOf('\n', pos - 1) + 1;
-  var lineText = text.slice(lineStart, pos);
-  return { pos: pos, lineStart: lineStart, lineText: lineText };
-}
-
-function checkAC() {
-  var ci = getCaretInfo();
-  var m = ci.lineText.match(/^(\s*)(#\+[A-Za-z_]*)$/);
-  if (!m) { acHide(); return; }
-  var prefix = m[2].toUpperCase();
-  acMatches = AC_ITEMS.filter(function(i) { return i.l.toUpperCase().startsWith(prefix); });
-  if (!acMatches.length) { acHide(); return; }
-  acIdx = 0;
-  acPrefixLen = ci.pos - ci.lineStart - m[1].length; // length of #+... typed so far
-  acLineStart = ci.lineStart + m[1].length;           // where #+... starts
-  acRender();
-  // Position popup at caret
-  var coords = getCaretCoords();
-  popup.style.left = coords.x + 'px';
-  popup.style.top  = (coords.y + 20) + 'px';
-  popup.style.display = 'block';
-}
-
-function acRender() {
-  popup.innerHTML = '';
-  acMatches.forEach(function(item, i) {
-    var div = document.createElement('div');
-    div.className = 'ac-item' + (i === acIdx ? ' sel' : '');
-    div.innerHTML = '<span>' + item.l + '</span><span class="ac-desc">' + item.d + '</span>';
-    div.addEventListener('mousedown', function(e) { e.preventDefault(); acIdx = i; acApply(); });
-    popup.appendChild(div);
   });
 }
 
-function acMove(dir) {
-  acIdx = (acIdx + dir + acMatches.length) % acMatches.length;
-  acRender();
-}
+// Rebuild the backdrop HTML with remote cursor carets injected at the
+// correct character offsets. Works by walking the plain text, inserting
+// caret markup at each cursor position, then syntax-highlighting each line.
+function renderRemoteCursors() {
+  var cursors = Object.values(remoteCursors).filter(function(c){ return c.pos >= 0; });
+  renderPresence(cursors);
 
-function acApply() {
-  var item = acMatches[acIdx];
-  if (!item) return;
   var text = editor.value;
-  var insert = item.s || item.l;
-  // Find cursor position inside snippet (marked by \n in BEGIN_ snippets)
-  var cursorOffset = insert.indexOf('\n') >= 0 ? insert.indexOf('\n') : insert.length;
-  editor.value = text.slice(0, acLineStart) + insert + text.slice(acLineStart + acPrefixLen);
-  editor.selectionStart = editor.selectionEnd = acLineStart + cursorOffset;
-  acHide();
-  onEditorInput();
+
+  if (!cursors.length) {
+    // Fast path — no cursors, just write the plain highlighted backdrop
+    backdrop.innerHTML = editor.value.split('\n').map(highlightLine).join('\n') + '\n';
+    return;
+  }
+
+  // Sort cursors by position descending so we can inject from end to start
+  // without shifting earlier positions.
+  var sorted = cursors.slice().sort(function(a,b){ return b.pos - a.pos; });
+
+  // Build an array of chars with cursor markers interleaved.
+  // We work on the raw text and inject HTML markers at cursor positions,
+  // then split into lines and highlight each line.
+  // Strategy: split text at cursor positions, escape each segment, join with caret HTML.
+
+  // Collect unique positions with their cursor data (last one wins if tie)
+  var marks = {}; // pos → cursor
+  sorted.forEach(function(c) {
+    marks[c.pos] = c;
+  });
+  var positions = Object.keys(marks).map(Number).sort(function(a,b){ return a-b; });
+
+  // Build HTML by slicing text between cursor positions
+  var segments = [];
+  var prev = 0;
+  positions.forEach(function(pos) {
+    // Text before this cursor
+    segments.push({text: text.slice(prev, pos)});
+    // Cursor marker
+    segments.push({caret: marks[pos]});
+    prev = pos;
+  });
+  segments.push({text: text.slice(prev)});
+
+  // Now render: join all text segments into a single string with caret HTML
+  // interleaved, then split by newline and highlight per line.
+  // The carets are zero-width so line splitting still works.
+  var CARET_PLACEHOLDER = '\x00'; // use null byte as placeholder in text
+  var caretMap = {}; // placeholder index → cursor
+
+  var rawText = '';
+  var caretIdx = 0;
+  segments.forEach(function(seg) {
+    if (seg.text !== undefined) {
+      rawText += seg.text;
+    } else {
+      rawText += CARET_PLACEHOLDER;
+      caretMap[rawText.length - 1] = seg.caret;
+      caretIdx++;
+    }
+  });
+
+  // Split into lines, highlight each, then re-inject caret HTML
+  var lines = rawText.split('\n');
+  var charOffset = 0;
+  var htmlLines = lines.map(function(line) {
+    // Find carets within this line
+    var carets = []; // {localPos, cursor}
+    for (var i = 0; i < line.length; i++) {
+      if (line[i] === CARET_PLACEHOLDER) {
+        carets.push({localPos: i, cursor: caretMap[charOffset + i]});
+      }
+    }
+    charOffset += line.length + 1; // +1 for \n
+
+    // Strip caret placeholders before highlighting
+    var cleanLine = line.replace(/\x00/g, '');
+
+    // Get highlighted HTML for the clean line
+    var hlHtml = highlightLine(cleanLine);
+
+    // We need to inject caret HTML at the right character position within hlHtml.
+    // Since hlHtml may contain HTML tags, we can't just index by character.
+    // Strategy: walk hlHtml, counting visible characters, inject at the right spot.
+    if (!carets.length) return hlHtml;
+
+    // Adjust positions: placeholders were removed, so shift positions
+    var adjusted = carets.map(function(c, i) {
+      // Each preceding placeholder in this line shifts position back by 1
+      return {pos: c.localPos - i, cursor: c.cursor};
+    });
+
+    return injectCarets(hlHtml, adjusted);
+  });
+
+  backdrop.innerHTML = htmlLines.join('\n') + '\n';
 }
 
-function acVisible() { return popup.style.display !== 'none'; }
-function acHide() { popup.style.display = 'none'; acMatches = []; }
+// Inject caret HTML into an already-highlighted HTML string at the given
+// visible character positions. Walks the string, tracking visible chars
+// (skipping HTML tags), and splices in the caret markup.
+function injectCarets(html, carets) {
+  if (!carets.length) return html;
+  carets = carets.slice().sort(function(a,b){ return a.pos - b.pos; });
+  var result = '';
+  var visPos = 0;
+  var caretIdx = 0;
+  var inTag = false;
+  var i = 0;
 
-// Simple caret coordinate approximation using a mirror div
-function getCaretCoords() {
-  var rect = editor.getBoundingClientRect();
-  // approximate: use line number * line-height
-  var pos = editor.selectionStart;
-  var text = editor.value.slice(0, pos);
-  var lines = text.split('\n');
-  var lineH = parseFloat(getComputedStyle(editor).lineHeight) || 26;
-  var padT  = parseFloat(getComputedStyle(editor).paddingTop)  || 20;
-  var padL  = parseFloat(getComputedStyle(editor).paddingLeft) || 26;
-  var y = rect.top  + padT + (lines.length - 1) * lineH - editor.scrollTop;
-  var x = rect.left + padL;
-  return { x: x, y: y };
+  while (i < html.length) {
+    // Inject any carets due at current visible position
+    while (caretIdx < carets.length && carets[caretIdx].pos <= visPos && !inTag) {
+      result += caretHTML(carets[caretIdx].cursor);
+      caretIdx++;
+    }
+
+    var ch = html[i];
+    if (ch === '<') {
+      inTag = true;
+      result += ch;
+    } else if (ch === '>') {
+      inTag = false;
+      result += ch;
+    } else {
+      result += ch;
+      if (!inTag) visPos++;
+    }
+    i++;
+  }
+  // Inject any remaining carets at end of line
+  while (caretIdx < carets.length) {
+    result += caretHTML(carets[caretIdx].cursor);
+    caretIdx++;
+  }
+  return result;
 }
 
-// Hide on outside click
-document.addEventListener('mousedown', function(e) {
-  if (!popup.contains(e.target)) acHide();
-});
-
-// ─── Save logic ───────────────────────────────────────────────────────────
-var statusEl = document.getElementById('saveStatus');
-
-function setStatus(s) {
-  statusEl.className = 'save-status ' + s;
-  statusEl.textContent = {saved:'saved',pending:'unsaved',saving:'saving…',error:'error!'}[s]||s;
+function caretHTML(cursor) {
+  return '<span class="r-caret" style="border-color:' + cursor.color + '">' +
+    '<span class="r-caret-label" style="background:' + cursor.color + '">' +
+      cursor.name.slice(0, 6) +
+    '</span>' +
+  '</span>';
 }
 
+// ─── Save ─────────────────────────────────────────────────────────────────
 function markDirty() {
-  if (!isDirty) { isDirty = true; setStatus('pending'); }
+  isDirty = true;
+  setStatus('pending');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 1500);
 }
-
+function setStatus(s) {
+  var el = document.getElementById('saveStatus');
+  if (!el) return;
+  el.className = 'save-status ' + s;
+  el.textContent = s;
+}
 function saveNow() {
   if (!isDirty) return;
   clearTimeout(saveTimer);
   setStatus('saving');
   fetch('/api/save', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ id: NOTE_ID, body: editor.value }),
+    body: JSON.stringify({id:NOTE_ID, body:editor.value}),
   })
   .then(function(r){ return r.json(); })
-  .then(function(d) {
-    if (d.error) { setStatus('error'); notify(d.error,'var(--red)'); return; }
-    var isNew = !NOTE_ID;
-    isDirty = false;
+  .then(function(d){
+    if (d.error){ setStatus('error'); notify(d.error,'var(--red)'); return; }
+    var wasNew = !NOTE_ID;
+    isDirty   = false;
     NOTE_ID   = d.id;
     NOTE_SLUG = d.slug;
+    lastValue = editor.value;
     setStatus('saved');
-    history.replaceState(null, '', '/edit/' + d.slug + (previewOn ? '#preview' : ''));
+    history.replaceState(null,'','/edit/'+d.slug+(previewOn?'#preview':''));
     document.getElementById('toolbarTitle').textContent = d.title;
     var vl = document.getElementById('viewLink');
-    if (vl) vl.href = '/note/' + d.slug;
-    // Update or insert sidebar entry
-    var existing = document.querySelector('.note-item[data-id="' + NOTE_ID + '"]');
+    if (vl) vl.href = '/note/'+d.slug;
+    var existing = document.querySelector('.note-item[data-id="'+NOTE_ID+'"]');
     if (existing) {
       existing.querySelector('.ni-title').textContent = d.title;
     } else {
@@ -929,54 +1028,39 @@ function saveNow() {
       if (noNotes) noNotes.remove();
       var a = document.createElement('a');
       a.className = 'note-item active';
-      a.href = '/note/' + d.slug;
+      a.href = '/note/'+d.slug;
       a.dataset.id = NOTE_ID;
       var now = new Date();
-      var ts = now.getFullYear() + '-' +
-        String(now.getMonth()+1).padStart(2,'0') + '-' +
-        String(now.getDate()).padStart(2,'0') + ' ' +
-        String(now.getHours()).padStart(2,'0') + ':' +
-        String(now.getMinutes()).padStart(2,'0');
-      a.innerHTML = '<span class="ni-title">' + d.title + '</span>' +
-                    '<span class="ni-date">' + ts + '</span>';
+      var ts = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+      a.innerHTML = '<span class="ni-title">'+d.title+'</span><span class="ni-date">'+ts+'</span>';
       list.insertBefore(a, list.firstChild);
-      // Also show the View/Delete buttons that only render when Note.ID exists
-      var toolbar = document.querySelector('.toolbar');
       if (!document.getElementById('viewLink')) {
+        var toolbar = document.querySelector('.toolbar');
         var viewA = document.createElement('a');
-        viewA.id = 'viewLink';
-        viewA.className = 'tb-btn';
-        viewA.href = '/note/' + d.slug;
-        viewA.textContent = 'View';
+        viewA.id='viewLink'; viewA.className='tb-btn'; viewA.href='/note/'+d.slug; viewA.textContent='View';
         var delBtn = document.createElement('button');
-        delBtn.className = 'tb-btn danger';
-        delBtn.textContent = 'Delete';
+        delBtn.className='tb-btn danger'; delBtn.textContent='Delete';
         delBtn.onclick = function(){ deleteNote(NOTE_ID); };
-        toolbar.appendChild(viewA);
-        toolbar.appendChild(delBtn);
+        toolbar.appendChild(viewA); toolbar.appendChild(delBtn);
       }
     }
+    if (wasNew && NOTE_SLUG) wsConnect(NOTE_SLUG);
   })
   .catch(function(){ setStatus('error'); });
 }
-
-window.addEventListener('beforeunload', function() { if (isDirty) saveNow(); });
+window.addEventListener('beforeunload', function(){ if (isDirty) saveNow(); });
 
 // ─── Preview ──────────────────────────────────────────────────────────────
-var previewPane    = document.getElementById('previewPane');
-var previewContent = document.getElementById('previewContent');
-
 function togglePreview() {
   previewOn = !previewOn;
   previewPane.style.display = previewOn ? '' : 'none';
   document.getElementById('previewToggle').classList.toggle('active', previewOn);
   localStorage.setItem('preview', previewOn);
-  history.replaceState(null, '', location.pathname + (previewOn ? '#preview' : ''));
+  history.replaceState(null,'',location.pathname+(previewOn?'#preview':''));
   if (previewOn) doPreview();
 }
 window.togglePreview = togglePreview;
 
-// Apply initial state from hash on page load
 if (previewOn) {
   previewPane.style.display = '';
   document.getElementById('previewToggle').classList.add('active');
@@ -987,43 +1071,162 @@ function schedulePreview() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(doPreview, 500);
 }
-
 function doPreview() {
   if (!previewOn) return;
-  fetch('/api/preview', {
+  fetch('/api/preview',{
     method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ body: editor.value }),
+    body: JSON.stringify({body:editor.value}),
   })
   .then(function(r){ return r.json(); })
-  .then(function(d) {
+  .then(function(d){
     previewContent.innerHTML = d.html;
-    previewContent.querySelectorAll('pre code').forEach(function(el) {
-      hljs.highlightElement(el);
-    });
+    previewContent.querySelectorAll('pre code').forEach(function(el){ hljs.highlightElement(el); });
   });
 }
 window.doPreview = doPreview;
 
 function deleteNote(id) {
   if (!confirm('Delete this note?')) return;
-  fetch('/api/delete', {
-    method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ id: id }),
-  })
+  fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})})
   .then(function(r){ return r.json(); })
-  .then(function(d) {
-    if (d.error) { notify(d.error,'var(--red)'); return; }
-    window.location.href = '/';
-  });
+  .then(function(d){ if (d.error){ notify(d.error,'var(--red)'); return; } window.location.href='/'; });
 }
 window.deleteNote = deleteNote;
 
-// Initial preview
-if (editor.value && previewOn) doPreview();
+// ─── WebSocket / Collaboration ─────────────────────────────────────────────
+var reconnectDelay = 1000;
+
+function wsConnect(slug) {
+  if (ws) { try{ ws.close(); }catch(e){} }
+  var proto = location.protocol==='https:'?'wss:':'ws:';
+  ws = new WebSocket(proto+'//'+location.host+'/ws/'+slug);
+  wsReady = false;
+
+  ws.onopen = function(){ wsReady=true; reconnectDelay=1000; };
+
+  ws.onmessage = function(e) {
+    var env; try{ env=JSON.parse(e.data); }catch(_){ return; }
+    switch(env.type) {
+      case 'init':
+        myID    = env.payload.id;
+        myColor = env.payload.color;
+        break;
+      case 'awareness':
+        var sessions = env.payload.sessions||[];
+        var cursors = sessions.filter(function(s){ return s.id!==myID; });
+        cursors.forEach(function(s){ remoteCursors[s.id]=remoteCursors[s.id]||{pos:-1,color:s.color,name:s.id}; });
+        // Remove stale
+        Object.keys(remoteCursors).forEach(function(id){
+          if (!cursors.find(function(s){ return s.id===id; })) delete remoteCursors[id];
+        });
+        renderRemoteCursors();
+        break;
+      case 'sync':
+        // Late joiner receives current document text from server.
+        if (env.payload && env.payload.text && !editor.value.trim()) {
+          editor.value = env.payload.text;
+          lastValue = editor.value;
+          renderRemoteCursors();
+          schedulePreview();
+        }
+        break;
+      case 'reconcile':
+        // Full-state sync from another client's idle snapshot.
+        // Only apply if we are also idle (no recent activity).
+        if (env.payload && env.payload.text !== undefined) {
+          var age = Date.now() - lastActivity;
+          if (age >= IDLE_MS && env.payload.text !== editor.value) {
+            editor.value = env.payload.text;
+            lastValue = editor.value;
+            sentOps = [];   // reset OT log — we're at a known-good state
+            localRev = 0;
+            renderRemoteCursors();
+            schedulePreview();
+          }
+        }
+        break;
+      case 'cursor':
+        // Remote cursor position update.
+        if (env.payload && env.from && env.from !== myID) {
+          if (remoteCursors[env.from]) {
+            remoteCursors[env.from].pos = env.payload.pos;
+            renderRemoteCursors();
+          }
+        }
+        break;
+      case 'op':
+        var op = env.payload;
+        applyRemoteOp(op);
+        break;
+    }
+  };
+
+  ws.onclose = function(){
+    wsReady=false;
+    setTimeout(function(){ if(NOTE_SLUG) wsConnect(NOTE_SLUG); }, reconnectDelay);
+    reconnectDelay=Math.min(reconnectDelay*2,30000);
+  };
+  ws.onerror = function(){ ws.close(); };
+}
+
+function wsSend(msg) {
+  if (ws && wsReady) ws.send(JSON.stringify(msg));
+}
+
+// ─── Idle reconciliation ──────────────────────────────────────────────────
+// When the user has been idle for IDLE_MS, send a full-text snapshot to the
+// server. The server broadcasts it to all other clients as a 'reconcile'
+// message. Recipients apply it only if they are also idle, replacing their
+// full document state and resetting the OT log. This corrects any drift that
+// has accumulated without disrupting active editing.
+var IDLE_MS = 4000;
+var lastActivity = Date.now();
+var reconcileTimer = null;
+
+function onActivity() {
+  lastActivity = Date.now();
+  clearTimeout(reconcileTimer);
+  reconcileTimer = setTimeout(sendSnapshot, IDLE_MS);
+}
+
+function sendSnapshot() {
+  if (!ws || !wsReady || !NOTE_SLUG) return;
+  wsSend({type:'update', payload:{text: editor.value, snapshot: true}});
+}
+
+// Track activity on the editor
+editor.addEventListener('input',   onActivity);
+editor.addEventListener('keydown', onActivity);
+
+// Also send a snapshot on first connect/reconnect after a short delay,
+// in case this client joined while others were mid-edit.
+function scheduleInitialSnapshot() {
+  setTimeout(sendSnapshot, 1500);
+}
+
+// ─── Presence dots ─────────────────────────────────────────────────────────
+function renderPresence(cursors) {
+  var el = document.getElementById('presence');
+  if (!el) return;
+  el.innerHTML='';
+  cursors.forEach(function(c) {
+    var dot=document.createElement('span');
+    dot.className='presence-dot';
+    dot.style.background=c.color;
+    dot.title='Another editor';
+    el.appendChild(dot);
+  });
+}
+
+// ─── Bootstrap ─────────────────────────────────────────────────────────────
+renderRemoteCursors();
+if (previewOn && editor.value) doPreview();
+if (NOTE_SLUG) { wsConnect(NOTE_SLUG); scheduleInitialSnapshot(); }
 
 })(); // end IIFE
 </script>
 {{end}}`
+
 
 const viewTpl = `{{define "view"}}
 <link id="hljs-theme" rel="stylesheet" href="">
