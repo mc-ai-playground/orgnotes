@@ -21,8 +21,8 @@ var upgrader = websocket.Upgrader{
 
 const (
 	writeWait      = 10 * time.Second
-	pongWait       = 60 * time.Second
-	pingPeriod     = 45 * time.Second
+	pongWait       = 3 * time.Minute
+	pingPeriod     = 2 * time.Minute
 	maxMessageSize = 1 << 20 // 1 MB
 )
 
