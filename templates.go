@@ -1653,6 +1653,14 @@ renderRemoteCursors();
 if (previewOn && editor.value) doPreview();
 if (NOTE_SLUG) wsConnect(NOTE_SLUG);
 
+// For new notes (no NOTE_ID yet), focus the editor and place cursor at end
+// so the user can start typing immediately.
+if (!NOTE_ID) {
+  editor.focus();
+  var len = editor.value.length;
+  editor.selectionStart = editor.selectionEnd = len;
+}
+
 })(); // end IIFE
 </script>
 {{end}}`

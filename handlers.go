@@ -84,12 +84,14 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleNew(w http.ResponseWriter, r *http.Request) {
+	body := "#+TITLE: "
+	bodyJSON, _ := json.Marshal(body)
 	s.render(w, "edit", pageData{
 		PageTitle: "New Note — orgnotes",
 		Notes:     s.notes(),
 		Note:      &Note{},
 		Today:     time.Now().Format("2006-01-02"),
-		BodyJSON:  template.JS(`""`),
+		BodyJSON:  template.JS(bodyJSON),
 	})
 }
 
