@@ -254,15 +254,33 @@ var HL = [
 ];
 function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function inlineHL(s){
-  return esc(s)
-    .replace(/\*([^*\n]+)\*/g,   '<span class="o-bold">*$1*</span>')
-    .replace(/\/([^/\n]+)\//g,   '<span class="o-italic">/$1/</span>')
-    .replace(/=([^=\n]+)=/g,     '<span class="o-code">=$1=</span>')
-    .replace(/~([^~\n]+)~/g,     '<span class="o-verb">~$1~</span>')
-    .replace(/\+([^+\n]+)\+/g,   '<span class="o-strike">+$1+</span>')
-    .replace(/\[\[([^\]]*)\]\[([^\]]*)\]\]/g, '<span class="o-link-br">[[</span><span class="o-link-url">$1</span><span class="o-link-br">][</span><span class="o-link-desc">$2</span><span class="o-link-br">]]</span>')
-    .replace(/\bTODO\b/g,        '<span class="o-todo">TODO</span>')
-    .replace(/\bDONE\b/g,        '<span class="o-done">DONE</span>');
+  // Single left-to-right scan — never re-scans emitted HTML, so tags from one
+  // token can't be mis-matched by a later token's regex.
+  var TOKENS = [
+    { re: /\[\[([^\]]*)\]\[([^\]]*)\]\]/, fn: function(m){
+        return '<span class="o-link-br">[[</span><span class="o-link-url">'+esc(m[1])+'</span><span class="o-link-br">][</span><span class="o-link-desc">'+esc(m[2])+'</span><span class="o-link-br">]]</span>';
+    }},
+    { re: /\*([^*\r\n]+)\*/,  fn: function(m){ return '<span class="o-bold">*'+esc(m[1])+'*</span>'; }},
+    { re: /\/([^\/\r\n]+)\//, fn: function(m){ return '<span class="o-italic">/'+esc(m[1])+'/'+'</span>'; }},
+    { re: /=([^=\r\n]+)=/,    fn: function(m){ return '<span class="o-code">='+esc(m[1])+'=</span>'; }},
+    { re: /~([^~\r\n]+)~/,    fn: function(m){ return '<span class="o-verb">~'+esc(m[1])+'~</span>'; }},
+    { re: /\+([^+\r\n]+)\+/,  fn: function(m){ return '<span class="o-strike">+'+esc(m[1])+'+'+'</span>'; }},
+    { re: /\bTODO\b/,         fn: function(m){ return '<span class="o-todo">TODO</span>'; }},
+    { re: /\bDONE\b/,         fn: function(m){ return '<span class="o-done">DONE</span>'; }},
+  ];
+  var out = '', rest = s;
+  while (rest.length) {
+    var best = null, bestIdx = rest.length;
+    for (var i = 0; i < TOKENS.length; i++) {
+      var m = TOKENS[i].re.exec(rest);
+      if (m && m.index < bestIdx) { best = { m: m, fn: TOKENS[i].fn }; bestIdx = m.index; }
+    }
+    if (!best) { out += esc(rest); break; }
+    out += esc(rest.slice(0, bestIdx));
+    out += best.fn(best.m);
+    rest = rest.slice(bestIdx + best.m[0].length);
+  }
+  return out;
 }
 function highlightLine(line){
   for (var i=0; i<HL.length; i++){
