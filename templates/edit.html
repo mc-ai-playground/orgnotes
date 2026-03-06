@@ -266,7 +266,7 @@ function inlineHL(s){
     { re: /_([^_\r\n]+)_/,   fn: function(m){ return '<span class="o-underline">_'+esc(m[1])+'_</span>'; }},
     { re: /=([^=\r\n]+)=/,    fn: function(m){ return '<span class="o-code">='+esc(m[1])+'=</span>'; }},
     { re: /~([^~\r\n]+)~/,    fn: function(m){ return '<span class="o-verb">~'+esc(m[1])+'~</span>'; }},
-    { re: /\+([^+\r\n]+)\+/,  fn: function(m){ return '<span class="o-strike">+'+esc(m[1])+'+'+'</span>'; }},
+    { re: /\+([^+\r\n]*[^+\r\n-][^+\r\n]*)\+/,  fn: function(m){ return '<span class="o-strike">+'+esc(m[1])+'+'+'</span>'; }},
     { re: /\bTODO\b/,         fn: function(m){ return '<span class="o-todo">TODO</span>'; }},
     { re: /\bDONE\b/,         fn: function(m){ return '<span class="o-done">DONE</span>'; }},
   ];
