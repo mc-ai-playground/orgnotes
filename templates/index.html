@@ -1,0 +1,16 @@
+{{define "index"}}
+<div class="shell">
+  {{template "sidebar" .}}
+  <main class="main">
+    <div class="toolbar">
+      <button id="menu-btn" onclick="openSidebar()" aria-label="Menu">☰</button>
+      <span class="toolbar-title">orgnotes</span>
+      <a class="tb-btn" href="/new">+ New</a>
+    </div>
+    <div class="empty">
+      <div class="e-title">No note selected</div>
+      <div class="e-hint">Pick a note from the sidebar,<br>or create a new one.</div>
+    </div>
+  </main>
+</div>
+{{end}}

@@ -28,22 +28,29 @@ type server struct {
 	tpls map[string]*template.Template
 }
 
-func makeTpl(pageTplSrc string) *template.Template {
-	src := baseTpl + sidebarTpl + pageTplSrc
-	return template.Must(template.New("base").Parse(src))
+func mustReadTpl(name string) string {
+	b, err := templateFS.ReadFile("templates/" + name)
+	if err != nil {
+		panic("missing template: " + name)
+	}
+	return string(b)
 }
 
 func newServer() *server {
-	indexSrc := strings.ReplaceAll(indexTpl, `{{define "index"}}`, `{{define "body"}}`)
-	editSrc  := strings.ReplaceAll(editTpl,  `{{define "edit"}}`,  `{{define "body"}}`)
-	viewSrc  := strings.ReplaceAll(viewTpl,  `{{define "view"}}`,  `{{define "body"}}`)
-	nfSrc := strings.ReplaceAll(notFoundTpl, `{{define "not-found"}}`, `{{define "body"}}`)
+	base    := mustReadTpl("base.html")
+	sidebar := mustReadTpl("sidebar.html")
+
+	makeTpl := func(pageName, fileName string) *template.Template {
+		page := strings.ReplaceAll(mustReadTpl(fileName), `{{define "`+pageName+`"}}`, `{{define "body"}}`)
+		return template.Must(template.New("base").Parse(base + sidebar + page))
+	}
+
 	return &server{
 		tpls: map[string]*template.Template{
-			"index":     makeTpl(indexSrc),
-			"edit":      makeTpl(editSrc),
-			"view":      makeTpl(viewSrc),
-			"not-found": makeTpl(nfSrc),
+			"index":     makeTpl("index", "index.html"),
+			"edit":      makeTpl("edit", "edit.html"),
+			"view":      makeTpl("view", "view.html"),
+			"not-found": makeTpl("not-found", "not-found.html"),
 		},
 	}
 }
@@ -224,6 +231,7 @@ func (s *server) handleSave(w http.ResponseWriter, r *http.Request) {
 		"id":    n.ID,
 		"slug":  n.Slug,
 		"title": n.Title,
+		"body":  n.Body,
 	})
 }
 

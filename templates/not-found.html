@@ -1,0 +1,17 @@
+{{define "not-found"}}
+<div class="shell">
+  {{template "sidebar" .}}
+  <main class="main">
+    <div class="toolbar">
+      <button id="menu-btn" onclick="openSidebar()" aria-label="Menu">☰</button>
+      <span class="toolbar-title">Not found</span>
+    </div>
+    <div class="empty">
+      <div class="nf-code">404</div>
+      <div class="e-title">{{.PageTitle}}</div>
+      <div class="e-hint">{{.HTML}}</div>
+      {{if .ActionHref}}<a class="tb-btn nf-btn" href="{{.ActionHref}}">{{.ActionLabel}}</a>{{end}}
+    </div>
+  </main>
+</div>
+{{end}}

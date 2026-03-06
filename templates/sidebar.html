@@ -1,0 +1,34 @@
+{{define "sidebar"}}
+<nav class="sidebar">
+  <div class="sidebar-header">
+    <a class="logo" href="/">org<span>notes</span></a>
+  </div>
+  <a class="new-btn" href="/new">+ New Note</a>
+  <div class="note-list">
+    {{range .Notes}}
+    <a class="note-item{{if eq .Slug $.ActiveSlug}} active{{end}}"
+       href="/note/{{.Slug}}" data-id="{{.ID}}">
+      <span class="ni-title">{{.Title}}</span>
+      <span class="ni-date">{{.UpdatedAt.Format "2006-01-02 15:04"}}</span>
+    </a>
+    {{else}}
+    <div style="padding:.8rem 1.2rem;font-size:.78rem;color:var(--muted)">No notes yet</div>
+    {{end}}
+  </div>
+  <div class="theme-toggle">
+    <label>
+      <span>Light</span>
+      <span class="theme-switch">
+        <input type="checkbox" id="themeCheck" onchange="setTheme(this.checked)">
+        <span class="theme-slider"></span>
+      </span>
+    </label>
+  </div>
+</nav>
+<script>
+(function(){
+  var cb = document.getElementById('themeCheck');
+  if (cb) cb.checked = localStorage.getItem('theme') === 'light';
+})();
+</script>
+{{end}}

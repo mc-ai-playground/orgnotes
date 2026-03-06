@@ -1,0 +1,157 @@
+{{define "view"}}
+<link id="hljs-theme" rel="stylesheet" href="">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+(function(){
+  var dark  = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/base16/material-darker.min.css';
+  var light = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css';
+  window.HLJS_DARK  = dark;
+  window.HLJS_LIGHT = light;
+  document.getElementById('hljs-theme').href =
+    localStorage.getItem('theme') === 'light' ? light : dark;
+})();
+</script>
+<div class="shell">
+  {{template "sidebar" .}}
+  <main class="main">
+    <div class="toolbar">
+      <button id="menu-btn" onclick="openSidebar()" aria-label="Menu">☰</button>
+      <span class="toolbar-title" id="viewTitle">{{.Note.Title}}</span>
+      <span id="live-badge" class="live-badge" style="display:none" title="Being edited live">● live</span>
+      <a class="tb-btn" href="/edit/{{.Note.Slug}}" id="editLink">Edit</a>
+      <button class="tb-btn danger" onclick="deleteNote('{{.Note.ID}}')">Delete</button>
+    </div>
+    <div class="note-view" id="noteView">{{.HTML}}</div>
+  </main>
+</div>
+<script>
+document.querySelectorAll('pre code').forEach(function(el) { hljs.highlightElement(el); });
+
+function setTheme(light) {
+  document.documentElement.classList.toggle('light', light);
+  localStorage.setItem('theme', light ? 'light' : 'dark');
+  var cb = document.getElementById('themeCheck');
+  if (cb) cb.checked = light;
+  var link = document.getElementById('hljs-theme');
+  if (link) {
+    link.href = light ? window.HLJS_LIGHT : window.HLJS_DARK;
+    rehighlight();
+  }
+}
+function rehighlight() {
+  document.querySelectorAll('pre code').forEach(function(el) {
+    el.removeAttribute('data-highlighted');
+    hljs.highlightElement(el);
+  });
+}
+function deleteNote(id) {
+  if (!confirm('Delete this note?')) return;
+  fetch('/api/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:id})})
+  .then(function(r){ return r.json(); })
+  .then(function(d){ if (d.error){ notify(d.error,'var(--red)'); return; } window.location.href='/'; });
+}
+
+// ── Live view ──────────────────────────────────────────────────────────────
+(function() {
+  var slug       = '{{.Note.Slug}}';
+  var myID       = null;
+  var ws, reconnectDelay = 2000;
+  var previewTimer = null;
+  var liveText   = null; // tracks current doc text; null until sync received
+
+  var noteView  = document.getElementById('noteView');
+  var viewTitle = document.getElementById('viewTitle');
+  var editLink  = document.getElementById('editLink');
+  var liveBadge = document.getElementById('live-badge');
+
+  function applyOp(text, op) {
+    if (op.type === 'insert') {
+      return text.slice(0, op.pos) + op.chars + text.slice(op.pos);
+    } else {
+      var len = Math.min(op.len, text.length - op.pos);
+      return text.slice(0, op.pos) + text.slice(op.pos + len);
+    }
+  }
+
+  function rehighlightView() {
+    noteView.querySelectorAll('pre code').forEach(function(el) {
+      el.removeAttribute('data-highlighted');
+      hljs.highlightElement(el);
+    });
+  }
+
+  function renderPreview(text) {
+    fetch('/api/preview', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({body:text})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d.html) return; noteView.innerHTML = d.html; rehighlightView(); });
+  }
+
+  function schedulePreview(text) {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(function(){ renderPreview(text); }, 600);
+  }
+
+  function connect() {
+    var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(proto + '//' + location.host + '/ws/' + slug);
+
+    ws.onopen = function() { reconnectDelay = 2000; };
+
+    ws.onmessage = function(e) {
+      var env; try { env = JSON.parse(e.data); } catch(_){ return; }
+      switch (env.type) {
+        case 'init':
+          myID = env.payload.id;
+          break;
+        case 'awareness':
+          var others = (env.payload.sessions || []).filter(function(s){ return s.id !== myID; });
+          liveBadge.style.display = others.length ? '' : 'none';
+          break;
+        case 'sync':
+          // Authoritative full text on join — set liveText baseline
+          if (env.payload && env.payload.text != null) {
+            liveText = env.payload.text;
+          }
+          break;
+        case 'reconcile':
+          // Full-text correction — update baseline and re-render
+          if (env.payload && env.payload.text != null) {
+            liveText = env.payload.text;
+            schedulePreview(liveText);
+          }
+          break;
+        case 'op':
+          // Apply the op to liveText and schedule a re-render
+          if (liveText !== null && env.payload) {
+            liveText = applyOp(liveText, env.payload);
+            schedulePreview(liveText);
+          }
+          break;
+        case 'slug-changed':
+          if (!env.payload || !env.payload.slug) break;
+          slug = env.payload.slug;
+          history.replaceState(null, '', '/note/' + slug);
+          if (editLink) editLink.href = '/edit/' + slug;
+          if (env.payload.title) viewTitle.textContent = env.payload.title;
+          break;
+        case 'note-deleted':
+          if (env.payload && env.payload.slug === slug) {
+            notify('This note was deleted.', 'var(--red)');
+            setTimeout(function(){ window.location.href = '/'; }, 2000);
+          }
+          break;
+      }
+    };
+
+    ws.onclose = function() {
+      liveBadge.style.display = 'none';
+      setTimeout(connect, reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+    };
+    ws.onerror = function() { ws.close(); };
+  }
+
+  connect();
+}());
+</script>
+{{end}}
