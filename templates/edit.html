@@ -143,6 +143,20 @@ html.light .my-identity:hover { background: rgba(0,0,0,.06); }
   opacity: 0;
   transform: translateY(3px);
 }
+
+/* ── Date picker ── */
+.dp-modal { min-width: 260px; }
+.dp-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:.8rem; }
+.dp-nav-btn { background:none; border:1px solid var(--border); color:var(--dim); cursor:pointer; border-radius:3px; padding:.15rem .5rem; font-family:var(--mono); font-size:.8rem; transition:border-color .15s,color .15s; }
+.dp-nav-btn:hover { border-color:var(--accent); color:var(--accent); }
+.dp-month-label { color:var(--accent); font-weight:600; font-size:.88rem; }
+.dp-grid { display:grid; grid-template-columns:repeat(7, 1fr); gap:2px; margin-bottom:.8rem; }
+.dp-weekday { text-align:center; font-size:.68rem; color:var(--muted); padding:.2rem 0; }
+.dp-day { text-align:center; padding:.3rem 0; border-radius:3px; cursor:pointer; font-size:.82rem; color:var(--text); transition:background .1s,color .1s; }
+.dp-day:hover { background:rgba(196,168,98,.15); color:var(--accent); }
+.dp-day.dp-today { color:var(--accent2); font-weight:700; }
+.dp-day.dp-focus { outline:2px solid var(--accent); outline-offset:-1px; }
+.dp-day.dp-empty { cursor:default; pointer-events:none; }
 </style>
 
 <div class="shell">
@@ -184,6 +198,19 @@ html.light .my-identity:hover { background: rgba(0,0,0,.06); }
 </div>
 <div id="ac-popup"></div>
 
+<!-- Date picker overlay -->
+<div id="dp-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2000;align-items:center;justify-content:center;" onclick="if(event.target===this)closeDatePicker()">
+  <div class="sc-modal dp-modal" id="dp-modal" tabindex="-1">
+    <h3 id="dp-title"></h3>
+    <div class="dp-header">
+      <button class="dp-nav-btn" onclick="dpNav(-1)">&#9664;</button>
+      <span class="dp-month-label" id="dp-month-label"></span>
+      <button class="dp-nav-btn" onclick="dpNav(1)">&#9654;</button>
+    </div>
+    <div class="dp-grid" id="dp-grid"></div>
+    <button class="sc-close" onclick="closeDatePicker()">Cancel</button>
+  </div>
+</div>
 
 <script>
 (function() {
@@ -610,6 +637,158 @@ function closeNLPicker() {
   editor.focus();
 }
 
+// ─── Date Picker (Ctrl+. = SCHEDULED, Ctrl+> = DEADLINE) ─────────────────
+var dpType = '';
+var dpYear = 0, dpMonth = 0, dpFocusDay = 0;
+var dpInsertPos = 0, dpReplaceStart = -1, dpReplaceEnd = -1;
+var DP_DAYS   = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+var DP_ABBR   = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var DP_MONTHS = ['January','February','March','April','May','June',
+                 'July','August','September','October','November','December'];
+
+function openDatePicker(type) {
+  dpType         = type;
+  dpInsertPos    = editor.selectionStart;
+  dpReplaceStart = -1;
+  dpReplaceEnd   = -1;
+  var now = new Date();
+  dpYear     = now.getFullYear();
+  dpMonth    = now.getMonth();
+  dpFocusDay = now.getDate();
+
+  // Detect an existing date on the current line and pre-populate
+  var v         = editor.value;
+  var lineStart = v.lastIndexOf('\n', dpInsertPos - 1) + 1;
+  var lineEnd   = v.indexOf('\n', dpInsertPos);
+  if (lineEnd === -1) lineEnd = v.length;
+  var line = v.slice(lineStart, lineEnd);
+  var m;
+  if (type === 'plain') {
+    m = /<(\d{4})-(\d{2})-(\d{2})[^>]*>/.exec(line);
+    if (m) {
+      dpYear = parseInt(m[1], 10); dpMonth = parseInt(m[2], 10) - 1; dpFocusDay = parseInt(m[3], 10);
+      dpReplaceStart = lineStart + m.index; dpReplaceEnd = dpReplaceStart + m[0].length;
+    }
+  } else {
+    var kw = type === 'scheduled' ? 'SCHEDULED' : 'DEADLINE';
+    m = new RegExp(kw + ': <(\\d{4})-(\\d{2})-(\\d{2}) [A-Za-z]+>').exec(line);
+    if (m) {
+      dpYear = parseInt(m[1], 10); dpMonth = parseInt(m[2], 10) - 1; dpFocusDay = parseInt(m[3], 10);
+      dpReplaceStart = lineStart + m.index; dpReplaceEnd = dpReplaceStart + m[0].length;
+    }
+  }
+
+  var titles = { scheduled: 'SCHEDULED', deadline: 'DEADLINE', plain: 'Date' };
+  document.getElementById('dp-title').textContent = titles[type] || 'Date';
+  dpRender();
+  document.getElementById('dp-overlay').style.display = 'flex';
+  document.getElementById('dp-modal').focus();
+}
+
+// openDateFlow: detects existing date on line, or shows type chooser first.
+function openDateFlow() {
+  var pos       = editor.selectionStart;
+  var v         = editor.value;
+  var lineStart = v.lastIndexOf('\n', pos - 1) + 1;
+  var lineEnd   = v.indexOf('\n', pos);
+  if (lineEnd === -1) lineEnd = v.length;
+  var line = v.slice(lineStart, lineEnd);
+
+  if (/SCHEDULED: <\d{4}-\d{2}-\d{2}[^>]*>/.test(line)) { openDatePicker('scheduled'); return; }
+  if (/DEADLINE: <\d{4}-\d{2}-\d{2}[^>]*>/.test(line))  { openDatePicker('deadline');  return; }
+  if (/<\d{4}-\d{2}-\d{2}[^>]*>/.test(line))            { openDatePicker('plain');     return; }
+
+  // No existing date — ask the user what type to insert
+  openPicker({
+    label: 'Insert date:',
+    notes: [
+      { slug: '<1970-01-01 Thu>',            title: 'Plain date', type: 'plain' },
+      { slug: 'SCHEDULED: <1970-01-01 Thu>', title: 'Scheduled',  type: 'scheduled' },
+      { slug: 'DEADLINE: <1970-01-01 Thu>',  title: 'Deadline',   type: 'deadline' },
+    ],
+    onSelect: function(item) { openDatePicker(item.type); },
+    onClose:  function()     { editor.focus(); },
+  });
+}
+
+function closeDatePicker() {
+  document.getElementById('dp-overlay').style.display = 'none';
+  editor.focus();
+}
+
+function dpNav(dir) {
+  dpMonth += dir;
+  if (dpMonth < 0)  { dpMonth = 11; dpYear--; }
+  if (dpMonth > 11) { dpMonth = 0;  dpYear++; }
+  dpFocusDay = 0;
+  dpRender();
+}
+
+function dpRender() {
+  document.getElementById('dp-month-label').textContent = DP_MONTHS[dpMonth] + ' ' + dpYear;
+  var html = DP_DAYS.map(function(d){ return '<div class="dp-weekday">'+d+'</div>'; }).join('');
+  var firstDay    = new Date(dpYear, dpMonth, 1).getDay();
+  var daysInMonth = new Date(dpYear, dpMonth + 1, 0).getDate();
+  var today = new Date();
+  for (var i = 0; i < firstDay; i++) html += '<div class="dp-day dp-empty"></div>';
+  for (var d = 1; d <= daysInMonth; d++) {
+    var cls = 'dp-day';
+    if (today.getFullYear() === dpYear && today.getMonth() === dpMonth && today.getDate() === d) cls += ' dp-today';
+    if (dpFocusDay === d) cls += ' dp-focus';
+    html += '<div class="' + cls + '" onclick="dpSelect(' + d + ')">' + d + '</div>';
+  }
+  document.getElementById('dp-grid').innerHTML = html;
+}
+
+function dpMoveFocus(delta) {
+  var newDay      = (dpFocusDay || 1) + delta;
+  var daysInMonth = new Date(dpYear, dpMonth + 1, 0).getDate();
+  if (newDay < 1) {
+    dpMonth--;
+    if (dpMonth < 0) { dpMonth = 11; dpYear--; }
+    newDay = new Date(dpYear, dpMonth + 1, 0).getDate() + newDay;
+  } else if (newDay > daysInMonth) {
+    newDay -= daysInMonth;
+    dpMonth++;
+    if (dpMonth > 11) { dpMonth = 0; dpYear++; }
+  }
+  dpFocusDay = newDay;
+  dpRender();
+}
+
+function dpSelect(day) {
+  var date = new Date(dpYear, dpMonth, day);
+  var yyyy = date.getFullYear();
+  var mm   = (date.getMonth() + 1 < 10 ? '0' : '') + (date.getMonth() + 1);
+  var dd   = (day < 10 ? '0' : '') + day;
+  var dateStr = '<' + yyyy + '-' + mm + '-' + dd + ' ' + DP_ABBR[date.getDay()] + '>';
+  var text = dpType === 'plain' ? dateStr
+           : (dpType === 'scheduled' ? 'SCHEDULED' : 'DEADLINE') + ': ' + dateStr;
+  var v    = editor.value;
+  if (dpReplaceStart >= 0) {
+    editor.value = v.slice(0, dpReplaceStart) + text + v.slice(dpReplaceEnd);
+    editor.selectionStart = editor.selectionEnd = dpReplaceStart + text.length;
+  } else {
+    editor.value = v.slice(0, dpInsertPos) + text + v.slice(dpInsertPos);
+    editor.selectionStart = editor.selectionEnd = dpInsertPos + text.length;
+  }
+  onEditorInput();
+  closeDatePicker();
+}
+window.closeDatePicker = closeDatePicker;
+window.dpNav = dpNav;
+window.dpSelect = dpSelect;
+
+// Keyboard navigation for the date picker
+document.getElementById('dp-modal').addEventListener('keydown', function(e) {
+  if (e.key === 'Escape')                          { e.preventDefault(); closeDatePicker(); return; }
+  if (e.key === 'Enter' && dpFocusDay > 0)         { e.preventDefault(); dpSelect(dpFocusDay); return; }
+  if (e.key === 'ArrowRight')                      { e.preventDefault(); dpMoveFocus(1);  return; }
+  if (e.key === 'ArrowLeft')                       { e.preventDefault(); dpMoveFocus(-1); return; }
+  if (e.key === 'ArrowDown')                       { e.preventDefault(); dpMoveFocus(7);  return; }
+  if (e.key === 'ArrowUp')                         { e.preventDefault(); dpMoveFocus(-7); return; }
+});
+
 function applyShortcut(action) {
   switch (action) {
     case 'bold':      wrapSelection('*', '*');     break;
@@ -626,6 +805,7 @@ function applyShortcut(action) {
     case 'hdown':      shiftHeading(-1);            break;
     case 'hup':        shiftHeading(+1);            break;
     case 'notelink':   openNoteLinkPicker();        break;
+    case 'date':       openDateFlow();              break;
     case 'save':       saveNow();                   break;
     case 'preview':   togglePreview();             break;
     case 'help':      openShortcuts();             break;
@@ -652,6 +832,12 @@ editor.addEventListener('keydown', function(e) {
     if (e.key==='ArrowUp')  { e.preventDefault(); acMove(-1); return; }
     if (e.key==='Enter')    { e.preventDefault(); acApply(); return; }
     if (e.key==='Escape')   { e.preventDefault(); acHide(); return; }
+  }
+  // Escape: close date picker if open
+  if (e.key === 'Escape' && document.getElementById('dp-overlay').style.display !== 'none') {
+    e.preventDefault();
+    closeDatePicker();
+    return;
   }
   // Escape: go to view mode (only when note exists and no modal is open)
   if (e.key === 'Escape' && NOTE_SLUG &&
@@ -683,6 +869,7 @@ editor.addEventListener('keydown', function(e) {
     else if (e.key === 'ArrowLeft'  && !e.shiftKey)            action = 'hdown';
     else if (e.key === 'ArrowRight' && !e.shiftKey)            action = 'hup';
     else if (e.key === '/')                                    action = 'help';
+    else if (e.key === '.')                                    action = 'date';
     if (action) { e.preventDefault(); applyShortcut(action); return; }
   }
 });
