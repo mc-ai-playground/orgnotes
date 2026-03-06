@@ -194,37 +194,35 @@ func (s *server) handleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Cancel any pending WS flush for this note — the HTTP save just wrote
-	// authoritative content; a stale flush must not overwrite it.
+	slugChanged := oldSlugStr != "" && oldSlugStr != n.Slug
+
+	// Cancel any pending WS flush — the HTTP save just wrote authoritative content.
 	flusher.cancelFlush(n.Slug)
-	if oldSlugStr != "" && oldSlugStr != n.Slug {
+	if slugChanged {
 		flusher.cancelFlush(oldSlugStr)
 	}
 
-	// Keep the room's in-memory plainText in sync so any subsequent flush
-	// (triggered by future WS ops) uses the correct base content.
-	// Look up by old slug first (room may not be re-registered yet).
+	// Keep the room's in-memory plainText in sync with what's on disk.
+	// Use old slug for lookup since the room may not be re-registered yet.
 	roomSlug := n.Slug
-	if oldSlugStr != "" && oldSlugStr != n.Slug {
+	if slugChanged {
 		roomSlug = oldSlugStr
 	}
 	if room := globalHub.getRoom(roomSlug); room != nil {
 		room.setPlainText(n.Body)
 	}
 
-	// If the slug changed, notify all WebSocket sessions so they update their URL.
-	if oldSlugStr != "" && oldSlugStr != n.Slug {
+	if slugChanged {
 		globalHub.NotifySlugChange(oldSlugStr, n.Slug, n.ID, n.Title)
 	}
 
-	// On first save of a brand-new note, tell all sessions to add it to their sidebar.
+	// On first save of a new note, tell all sessions to add it to their sidebar.
 	if req.ID == "" {
-		msg := marshalEnvelope(MsgTypeNoteCreated, "server", map[string]string{
+		globalHub.broadcastAll(marshalEnvelope(MsgTypeNoteCreated, "server", map[string]string{
 			"id":    n.ID,
 			"slug":  n.Slug,
 			"title": n.Title,
-		})
-		globalHub.BroadcastAll(msg)
+		}))
 	}
 
 	_ = json.NewEncoder(w).Encode(map[string]string{
@@ -250,12 +248,10 @@ func (s *server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tell all sessions to remove this note from their sidebar.
-	slug := slugFromStem(req.ID)
-	msg := marshalEnvelope(MsgTypeNoteDeleted, "server", map[string]string{
+	globalHub.broadcastAll(marshalEnvelope(MsgTypeNoteDeleted, "server", map[string]string{
 		"id":   req.ID,
-		"slug": slug,
-	})
-	globalHub.BroadcastAll(msg)
+		"slug": slugFromStem(req.ID),
+	}))
 
 	_ = json.NewEncoder(w).Encode(map[string]string{"ok": "1"})
 }

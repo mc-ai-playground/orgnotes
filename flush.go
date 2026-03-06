@@ -8,34 +8,28 @@ import (
 
 const flushDelay = 2 * time.Second
 
-// flushManager tracks pending flush timers per slug.
+// flushManager debounces disk writes per slug.
 type flushManager struct {
 	mu     sync.Mutex
 	timers map[string]*time.Timer
 }
 
-var flusher = &flushManager{
-	timers: make(map[string]*time.Timer),
-}
+var flusher = &flushManager{timers: make(map[string]*time.Timer)}
 
 // scheduleFlush resets (or creates) a debounce timer that will flush the
-// document plain text to disk after flushDelay of inactivity.
+// room's plain-text to disk after flushDelay of inactivity.
 func (s *server) scheduleFlush(slug string, room *Room) {
 	flusher.mu.Lock()
 	defer flusher.mu.Unlock()
-
 	if t, ok := flusher.timers[slug]; ok {
 		t.Reset(flushDelay)
 		return
 	}
-
 	flusher.timers[slug] = time.AfterFunc(flushDelay, func() {
 		flusher.mu.Lock()
 		delete(flusher.timers, slug)
 		flusher.mu.Unlock()
-
-		text := room.getPlainText()
-		if text != "" {
+		if text := room.getPlainText(); text != "" {
 			s.flushToDisk(slug, text)
 		}
 	})
@@ -50,8 +44,8 @@ func (fm *flushManager) cancelFlush(slug string) {
 		delete(fm.timers, slug)
 	}
 }
-// storage layer. It loads the current note to preserve metadata (CreatedAt,
-// ID) and only updates the body.
+
+// flushToDisk saves the plain-text back to the .org file, preserving metadata.
 func (s *server) flushToDisk(slug, text string) {
 	n, err := loadNoteBySlug(slug)
 	if err != nil {

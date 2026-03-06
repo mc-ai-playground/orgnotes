@@ -7,9 +7,8 @@ import (
 	"sync"
 )
 
-// ─── Colours ────────────────────────────────────────────────────────────────
+// ─── Colours ─────────────────────────────────────────────────────────────────
 
-// cursorColors is the palette used to assign distinct colours to sessions.
 var cursorColors = []string{
 	"#e06c75", // red
 	"#61afef", // blue
@@ -21,31 +20,32 @@ var cursorColors = []string{
 	"#be5046", // dark red
 }
 
-// ─── Session ─────────────────────────────────────────────────────────────────
+// ─── Session ──────────────────────────────────────────────────────────────────
 
 // Session represents a single browser connection to a document room.
 type Session struct {
-	ID    string // random hex, stable for the browser tab
-	Color string // assigned cursor colour
+	ID    string // random hex, assigned on join
+	Color string // cursor colour assigned from palette
 	Name  string // display name set by the client
 	send  chan []byte
 }
 
-// ─── Messages ────────────────────────────────────────────────────────────────
+// ─── Message types ───────────────────────────────────────────────────────────
 
-// MsgType constants for the JSON envelope exchanged over WebSocket.
 const (
 	MsgTypeInit        = "init"         // server → client: session identity
-	MsgTypeAwareness   = "awareness"    // server → client: presence list
-	MsgTypeCursor      = "cursor"       // bidirectional: cursor position
-	MsgTypeOp          = "op"           // bidirectional: OT operation
-	MsgTypeSync        = "sync"         // server → client: full doc on join
+	MsgTypeAwareness   = "awareness"    // server → all:    presence list
+	MsgTypeCursor      = "cursor"       // bidirectional:   cursor position
+	MsgTypeOp          = "op"           // bidirectional:   OT operation
+	MsgTypeAck         = "ack"          // server → client: op acknowledged
+	MsgTypeSync        = "sync"         // server → client: full doc on join/reconnect
+	MsgTypeReconcile   = "reconcile"    // server → client: full doc correction
 	MsgTypeUpdate      = "update"       // client → server: plain-text snapshot
-	MsgTypeSlugChanged = "slug-changed" // server → client: note was renamed
+	MsgTypeSlugChanged = "slug-changed" // server → all:    note was renamed
 	MsgTypeSetName     = "set-name"     // client → server: set display name
-	MsgTypeNoteCreated = "note-created" // server → all: new note appeared
-	MsgTypeNoteDeleted = "note-deleted" // server → all: note was removed
-	MsgTypePing        = "ping"         // client → server keepalive
+	MsgTypeNoteCreated = "note-created" // server → all:    new note appeared
+	MsgTypeNoteDeleted = "note-deleted" // server → all:    note was removed
+	MsgTypePing        = "ping"         // client → server: keepalive
 )
 
 // Envelope is the JSON wrapper for all WebSocket messages.
@@ -55,49 +55,36 @@ type Envelope struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
-// ─── Room ────────────────────────────────────────────────────────────────────
+// ─── Room ─────────────────────────────────────────────────────────────────────
 
-// Room holds all active sessions for one document and the in-memory Yjs state.
+// Room holds all active sessions for one document.
 type Room struct {
-	slug     string
-	mu       sync.RWMutex
-	sessions map[string]*Session // sessionID → session
-	// yjsState holds the accumulated Yjs binary update log.
-	// Nil until the first Yjs update arrives.
-	yjsState []byte
-	// plainText is the latest plain-text content sent by a client alongside
-	// a Yjs update. Used for disk persistence without needing to decode Yjs.
-	plainText string
-	// colorIdx tracks the next colour to assign.
-	colorIdx int
+	slug      string
+	mu        sync.RWMutex
+	sessions  map[string]*Session
+	plainText string // latest plain-text content, kept in sync for persistence
+	colorIdx  int    // next palette index to assign
 }
 
 func newRoom(slug string) *Room {
-	return &Room{
-		slug:     slug,
-		sessions: make(map[string]*Session),
-	}
+	return &Room{slug: slug, sessions: make(map[string]*Session)}
 }
 
-// join registers a new session and assigns it an ID and colour.
+// join registers a new session, assigning it an ID and colour.
 func (r *Room) join() *Session {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-
-	id := randomHex(4)
-	color := cursorColors[r.colorIdx%len(cursorColors)]
-	r.colorIdx++
-
 	s := &Session{
-		ID:    id,
-		Color: color,
+		ID:    randomHex(4),
+		Color: cursorColors[r.colorIdx%len(cursorColors)],
 		send:  make(chan []byte, 64),
 	}
-	r.sessions[id] = s
+	r.colorIdx++
+	r.sessions[s.ID] = s
 	return s
 }
 
-// leave removes a session from the room. Returns true if the room is now empty.
+// leave removes a session. Returns true if the room is now empty.
 func (r *Room) leave(id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -105,7 +92,7 @@ func (r *Room) leave(id string) bool {
 	return len(r.sessions) == 0
 }
 
-// broadcast sends msg to all sessions except the one with excludeID.
+// broadcast sends msg to all sessions except excludeID.
 func (r *Room) broadcast(msg []byte, excludeID string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -115,8 +102,7 @@ func (r *Room) broadcast(msg []byte, excludeID string) {
 		}
 		select {
 		case s.send <- msg:
-		default:
-			// Slow client — drop the message rather than blocking.
+		default: // slow client — drop rather than block
 		}
 	}
 }
@@ -134,26 +120,7 @@ func (r *Room) sendTo(id string, msg []byte) {
 	}
 }
 
-// setYjsState replaces the accumulated Yjs state.
-func (r *Room) setYjsState(state []byte) {
-	r.mu.Lock()
-	r.yjsState = state
-	r.mu.Unlock()
-}
-
-// getYjsState returns a copy of the current Yjs state.
-func (r *Room) getYjsState() []byte {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if r.yjsState == nil {
-		return nil
-	}
-	cp := make([]byte, len(r.yjsState))
-	copy(cp, r.yjsState)
-	return cp
-}
-
-// setPlainText stores the latest plain-text content from a client update.
+// setPlainText stores the latest plain-text content.
 func (r *Room) setPlainText(text string) {
 	r.mu.Lock()
 	r.plainText = text
@@ -167,7 +134,7 @@ func (r *Room) getPlainText() string {
 	return r.plainText
 }
 
-// awareness returns a snapshot of all current sessions for presence display.
+// awareness returns a snapshot of all sessions for presence display.
 func (r *Room) awareness() []map[string]string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -191,39 +158,46 @@ func (r *Room) setName(sessionID, name string) {
 	r.mu.Unlock()
 }
 
-// Hub manages all rooms.
+// ─── Hub ──────────────────────────────────────────────────────────────────────
+
+// Hub manages all active rooms.
 type Hub struct {
-	mu    sync.Mutex
-	rooms map[string]*Room // slug → room
+	mu    sync.RWMutex
+	rooms map[string]*Room
 }
 
-var globalHub = &Hub{
-	rooms: make(map[string]*Room),
-}
+var globalHub = &Hub{rooms: make(map[string]*Room)}
 
 // getOrCreate returns the room for slug, creating it if necessary.
 func (h *Hub) getOrCreate(slug string) *Room {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r, ok := h.rooms[slug]
-	if !ok {
-		r = newRoom(slug)
-		h.rooms[slug] = r
+	if r, ok := h.rooms[slug]; ok {
+		return r
 	}
+	r := newRoom(slug)
+	h.rooms[slug] = r
 	return r
 }
 
-// getRoom returns the room for slug if it exists, or nil.
+// getRoom returns the room for slug, or nil if it doesn't exist.
 func (h *Hub) getRoom(slug string) *Room {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 	return h.rooms[slug]
 }
 
-// BroadcastAll sends msg to every session in every room.
-func (h *Hub) BroadcastAll(msg []byte) {
+// drop removes a room from the hub.
+func (h *Hub) drop(slug string) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	delete(h.rooms, slug)
+	h.mu.Unlock()
+}
+
+// broadcastAll sends msg to every session in every room.
+func (h *Hub) broadcastAll(msg []byte) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 	for _, room := range h.rooms {
 		room.mu.RLock()
 		for _, s := range room.sessions {
@@ -236,16 +210,8 @@ func (h *Hub) BroadcastAll(msg []byte) {
 	}
 }
 
-// drop removes a room from the hub.
-func (h *Hub) drop(slug string) {
-	h.mu.Lock()
-	delete(h.rooms, slug)
-	h.mu.Unlock()
-}
-
 // NotifySlugChange broadcasts a slug-changed message to all sessions in the
-// old room, then re-registers the room under the new slug so existing
-// connections continue to work. Called by the HTTP save handler on rename.
+// old room and re-registers the room under the new slug.
 func (h *Hub) NotifySlugChange(oldSlug, newSlug, noteID, newTitle string) {
 	if oldSlug == newSlug {
 		return
@@ -258,11 +224,9 @@ func (h *Hub) NotifySlugChange(oldSlug, newSlug, noteID, newTitle string) {
 		h.rooms[newSlug] = room
 	}
 	h.mu.Unlock()
-
 	if !ok {
 		return
 	}
-
 	msg := marshalEnvelope(MsgTypeSlugChanged, "server", map[string]string{
 		"id":      noteID,
 		"oldSlug": oldSlug,
@@ -272,7 +236,7 @@ func (h *Hub) NotifySlugChange(oldSlug, newSlug, noteID, newTitle string) {
 	room.broadcast(msg, "")
 }
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 func randomHex(n int) string {
 	b := make([]byte, n)
@@ -282,7 +246,6 @@ func randomHex(n int) string {
 
 func marshalEnvelope(typ, from string, payload any) []byte {
 	raw, _ := json.Marshal(payload)
-	env := Envelope{Type: typ, From: from, Payload: raw}
-	b, _ := json.Marshal(env)
+	b, _ := json.Marshal(Envelope{Type: typ, From: from, Payload: raw})
 	return b
 }

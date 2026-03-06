@@ -14,14 +14,8 @@ var upgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
 	CheckOrigin: func(r *http.Request) bool {
-		// Accept connections from the same host only.
-		// Behind a reverse proxy the Origin header will match the public domain.
 		origin := r.Header.Get("Origin")
-		if origin == "" {
-			return true
-		}
-		host := r.Host
-		return strings.Contains(origin, host)
+		return origin == "" || strings.Contains(origin, r.Host)
 	},
 }
 
@@ -32,8 +26,8 @@ const (
 	maxMessageSize = 1 << 20 // 1 MB
 )
 
-// handleWS upgrades the connection and runs the session until the client
-// disconnects. URL pattern: /ws/{slug}
+// handleWS upgrades the connection and runs the session until disconnect.
+// URL pattern: /ws/{slug}
 func (s *server) handleWS(w http.ResponseWriter, r *http.Request) {
 	slug := strings.TrimPrefix(r.URL.Path, "/ws/")
 	if slug == "" {
@@ -49,57 +43,38 @@ func (s *server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	room := globalHub.getOrCreate(slug)
 	session := room.join()
+	log.Printf("ws: session %s joined room %q", session.ID, slug)
 
-	log.Printf("ws: session %s joined room %q (color %s)", session.ID, slug, session.Color)
-
-	// Send init message so the client knows its own identity and colour.
-	initMsg := marshalEnvelope(MsgTypeInit, "server", map[string]string{
+	// Send the client its identity.
+	room.sendTo(session.ID, marshalEnvelope(MsgTypeInit, "server", map[string]string{
 		"id":    session.ID,
 		"color": session.Color,
-	})
-	room.sendTo(session.ID, initMsg)
+	}))
 
-	// Send authoritative document text to the joining client.
-	// Prefer in-memory room text (kept current by edits); fall back to disk
-	// so reconnecting clients after the room was dropped always get good state.
-	// Skip for the _global room which holds no document.
+	// Send the current document text. Skip for _global (no document).
 	if slug != "_global" {
-		syncText := room.getPlainText()
-		if syncText == "" {
-			if n, err := loadNoteBySlug(slug); err == nil {
-				syncText = n.Body
-				room.setPlainText(syncText) // warm the room cache
-			}
-		}
-		if syncText != "" {
-			syncMsg := marshalEnvelope(MsgTypeSync, "server", map[string]string{
-				"text": syncText,
-			})
-			room.sendTo(session.ID, syncMsg)
+		if text := s.syncText(slug, room); text != "" {
+			room.sendTo(session.ID, marshalEnvelope(MsgTypeSync, "server", map[string]string{
+				"text": text,
+			}))
 		}
 	}
 
-	// Broadcast updated awareness to everyone (including new joiner).
-	s.broadcastAwareness(room, "")
+	// Announce the new session to everyone.
+	broadcastAwareness(room)
 
-	// Run reader and writer in separate goroutines.
 	done := make(chan struct{})
 	go wsWriter(conn, session, done)
 	wsReader(conn, session, room, slug, s)
 	close(done)
 
-	// Clean up.
 	empty := room.leave(session.ID)
 	log.Printf("ws: session %s left room %q", session.ID, slug)
 
-	// Broadcast updated awareness after departure.
 	if !empty {
-		s.broadcastAwareness(room, "")
-		// Clear the departed session's cursor from other clients.
-		cursorClear := marshalEnvelope(MsgTypeCursor, session.ID, map[string]int{"pos": -1})
-		room.broadcast(cursorClear, session.ID)
+		broadcastAwareness(room)
+		room.broadcast(marshalEnvelope(MsgTypeCursor, session.ID, map[string]int{"pos": -1}), session.ID)
 	} else {
-		// Last client left — flush plain text to disk and drop the room.
 		if text := room.getPlainText(); text != "" {
 			s.flushToDisk(slug, text)
 		}
@@ -108,7 +83,20 @@ func (s *server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// wsReader reads messages from the client and routes them.
+// syncText returns the authoritative document text for a room.
+// Prefers the in-memory copy; falls back to disk and warms the cache.
+func (s *server) syncText(slug string, room *Room) string {
+	if text := room.getPlainText(); text != "" {
+		return text
+	}
+	if n, err := loadNoteBySlug(slug); err == nil {
+		room.setPlainText(n.Body)
+		return n.Body
+	}
+	return ""
+}
+
+// wsReader reads and dispatches messages from the client.
 func wsReader(conn *websocket.Conn, session *Session, room *Room, slug string, s *server) {
 	defer conn.Close()
 	conn.SetReadLimit(maxMessageSize)
@@ -120,9 +108,7 @@ func wsReader(conn *websocket.Conn, session *Session, room *Room, slug string, s
 	for {
 		_, msg, err := conn.ReadMessage()
 		if err != nil {
-			if websocket.IsUnexpectedCloseError(err,
-				websocket.CloseGoingAway,
-				websocket.CloseAbnormalClosure) {
+			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				log.Printf("ws read error (session %s): %v", session.ID, err)
 			}
 			return
@@ -135,10 +121,9 @@ func wsReader(conn *websocket.Conn, session *Session, room *Room, slug string, s
 
 		switch env.Type {
 		case MsgTypePing:
-			// Nothing to do — pong is handled by the WebSocket layer.
+			// keepalive — pong handled by the WebSocket layer
 
 		case MsgTypeOp:
-			env.From = session.ID
 			type opPayload struct {
 				Type  string `json:"type"`
 				Pos   int    `json:"pos"`
@@ -153,48 +138,35 @@ func wsReader(conn *websocket.Conn, session *Session, room *Room, slug string, s
 			}
 			p.From = session.ID
 			raw, _ := json.Marshal(p)
+			env.From = session.ID
 			env.Payload = raw
 			out, _ := json.Marshal(env)
-
-			// Relay to other clients only — sender must NOT receive its own op back.
 			room.broadcast(out, session.ID)
-
-			// Send a lightweight ack to the sender so it can flush pending queue.
-			ack := marshalEnvelope("ack", "server", map[string]int{"rev": p.Rev})
-			room.sendTo(session.ID, ack)
-
+			room.sendTo(session.ID, marshalEnvelope(MsgTypeAck, "server", map[string]int{"rev": p.Rev}))
 			s.scheduleFlush(slug, room)
 
 		case MsgTypeUpdate:
-			// Plain-text snapshot for persistence and reconciliation.
 			var payload struct {
 				Text     string `json:"text"`
 				Snapshot bool   `json:"snapshot"`
 			}
-			if err := json.Unmarshal(env.Payload, &payload); err != nil {
+			if err := json.Unmarshal(env.Payload, &payload); err != nil || payload.Text == "" {
 				continue
 			}
-			if payload.Text != "" {
-				room.setPlainText(payload.Text)
-				s.scheduleFlush(slug, room)
-			}
-			// If this is a full snapshot, broadcast a reconcile to other clients
-			// so they can silently correct any accumulated drift when idle.
-			if payload.Snapshot && payload.Text != "" {
-				reconcile := marshalEnvelope("reconcile", session.ID, map[string]string{
+			room.setPlainText(payload.Text)
+			s.scheduleFlush(slug, room)
+			if payload.Snapshot {
+				room.broadcast(marshalEnvelope(MsgTypeReconcile, session.ID, map[string]string{
 					"text": payload.Text,
-				})
-				room.broadcast(reconcile, session.ID)
+				}), session.ID)
 			}
 
 		case MsgTypeCursor:
-			// Relay cursor position to all other clients.
 			env.From = session.ID
 			out, _ := json.Marshal(env)
 			room.broadcast(out, session.ID)
 
 		case MsgTypeSetName:
-			// Client is setting/updating its display name.
 			var payload struct {
 				Name string `json:"name"`
 			}
@@ -202,26 +174,19 @@ func wsReader(conn *websocket.Conn, session *Session, room *Room, slug string, s
 				continue
 			}
 			name := strings.TrimSpace(payload.Name)
-			if len(name) > 32 {
-				name = name[:32]
-			}
 			if name == "" {
 				continue
 			}
+			if len(name) > 32 {
+				name = name[:32]
+			}
 			room.setName(session.ID, name)
-			// Re-broadcast awareness so all clients see the updated name.
-			s.broadcastAwareness(room, "")
-
-		case MsgTypeAwareness:
-			// Cursor/presence update: relay to all other clients.
-			env.From = session.ID
-			out, _ := json.Marshal(env)
-			room.broadcast(out, session.ID)
+			broadcastAwareness(room)
 		}
 	}
 }
 
-// wsWriter drains the session's send channel and writes to the WebSocket.
+// wsWriter drains the session send channel and writes frames to the connection.
 func wsWriter(conn *websocket.Conn, session *Session, done <-chan struct{}) {
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
@@ -254,18 +219,9 @@ func wsWriter(conn *websocket.Conn, session *Session, done <-chan struct{}) {
 }
 
 // broadcastAwareness sends the current session list to all room members.
-func (s *server) broadcastAwareness(room *Room, excludeID string) {
+func broadcastAwareness(room *Room) {
 	msg := marshalEnvelope(MsgTypeAwareness, "server", map[string]any{
 		"sessions": room.awareness(),
 	})
-	room.broadcast(msg, excludeID)
-	// Also send to excludeID's session (the joiner needs it too).
-	if excludeID != "" {
-		room.sendTo(excludeID, msg)
-	} else {
-		// Send to everyone.
-		for _, s := range room.sessions {
-			room.sendTo(s.ID, msg)
-		}
-	}
+	room.broadcast(msg, "")
 }

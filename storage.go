@@ -160,5 +160,3 @@ func uniqueStem(base, excludeStem string) string {
 		stem = fmt.Sprintf("%s_%d", base, i)
 	}
 }
-
-
