@@ -1,25 +1,24 @@
 #+TITLE: orgnotes
 
-A minimal, self-contained web application for taking notes in *org-mode* format.
+A minimal, self-contained web app for taking notes in org-mode format.
 
-- Single static Go binary — no runtime dependencies, no database
-- Notes stored as plain =.org= files on disk (human-friendly filenames derived from title)
-- Each note has a stable, title-derived URL (=/note/my-note-title=)
-- Live split-pane preview with org-mode rendering
-- Uses *pandoc* for rendering when available, falls back to a built-in renderer
-- Dark and light themes, mobile-friendly UI
+- Single Go binary — no database, no runtime dependencies
+- Notes stored as plain =.org= files (filenames derived from title)
+- Stable, title-derived URLs (=/note/my-note-title=)
+- Real-time collaborative editing with live cursors and presence
+- Live split-pane preview — uses pandoc when available, built-in renderer otherwise
+- Dark and light themes, mobile-friendly
 
 -----
 
 * Build
 
+Requires Go 1.21+.
+
 #+BEGIN_SRC bash
-make   # fetch dependencies and build for current platform
+make              # build for current platform
+make dist         # cross-compile for Linux, macOS (arm64 + amd64)
 #+END_SRC
-
-Cross-compile targets: =make build-linux=, =make build-mac-arm=, =make build-mac-amd=, =make dist= (all platforms).
-
-Requires *Go 1.21+*.
 
 -----
 
@@ -27,53 +26,37 @@ Requires *Go 1.21+*.
 
 #+BEGIN_SRC bash
 ./orgnotes
-# Listening on :8080, notes stored in ./notes/
-
 ./orgnotes --addr :3000 --dir /path/to/notes
 #+END_SRC
 
-| Flag     | Default   | Description                   |
-|----------+-----------+-------------------------------|
-| =--addr= | =:8080=   | TCP address to listen on      |
-| =--dir=  | =./notes= | Directory to store note files |
+| Flag     | Default   | Description              |
+|----------+-----------+--------------------------|
+| =--addr= | =:8080=   | TCP address to listen on |
+| =--dir=  | =./notes= | Notes directory          |
 
 -----
 
 * Deployment
 
-A =Dockerfile= and =docker-compose.yml= are provided for containerised deployments.
+A =Dockerfile= and =docker-compose.yml= are included.
 
 #+BEGIN_SRC bash
 docker compose up -d
 #+END_SRC
 
-For detailed deployment instructions (Docker, Traefik, nginx, Caddy)
-see [[file:docs/deployment.org][docs/deployment.org]].
-
------
-
-* Optional: pandoc
-
-Install [[https://pandoc.org/installing.html][pandoc]] for higher-fidelity org-mode rendering.
-orgnotes falls back to its built-in renderer if pandoc is not in =$PATH=.
-
-#+BEGIN_SRC bash
-sudo apt install pandoc   # Debian / Ubuntu
-brew install pandoc       # macOS
-#+END_SRC
+See [[file:docs/deployment.org][docs/deployment.org]] for detailed instructions (Traefik, nginx, Caddy).
 
 -----
 
 * Note storage
 
-Each note is a single =.org= file named after its title (e.g. =meeting_notes.org=).
-No database or sidecar files. Metadata is inferred from the file itself:
+Each note is a single =.org= file. No database, no sidecar files.
 
-| Source       | Used for                                            |
-|--------------+-----------------------------------------------------|
-| =#+TITLE:=   | Title shown in UI and sidebar                       |
-| =#+CREATED:= | Creation timestamp (written once on first save)     |
-| File mtime   | Last-updated timestamp                              |
-| Filename     | URL slug (=meeting_notes= → =/note/meeting-notes=) |
+| Source       | Used for                                             |
+|--------------+------------------------------------------------------|
+| =#+TITLE:=   | Title in UI and sidebar                              |
+| =#+CREATED:= | Creation timestamp (injected once on first save)     |
+| File mtime   | Last-updated timestamp                               |
+| Filename     | URL slug (=meeting_notes= → =/note/meeting-notes=)  |
 
 Notes are plain text — back them up with =rsync= or =git=.
