@@ -37,6 +37,7 @@
 .o-blk-delim   { color:var(--muted);   font-style:italic; }
 .o-bold        { color:var(--text);    font-weight:700; }
 .o-italic      { color:var(--accent2); font-style:italic; }
+.o-underline   { color:var(--text);    text-decoration:underline; }
 .o-strike      { color:var(--muted);   text-decoration:line-through; }
 .o-code,.o-verb{ color:var(--accent2); }
 .o-link-br     { color:var(--muted); }
@@ -262,6 +263,7 @@ function inlineHL(s){
     }},
     { re: /\*([^*\r\n]+)\*/,  fn: function(m){ return '<span class="o-bold">*'+esc(m[1])+'*</span>'; }},
     { re: /\/([^\/\r\n]+)\//, fn: function(m){ return '<span class="o-italic">/'+esc(m[1])+'/'+'</span>'; }},
+    { re: /_([^_\r\n]+)_/,   fn: function(m){ return '<span class="o-underline">_'+esc(m[1])+'_</span>'; }},
     { re: /=([^=\r\n]+)=/,    fn: function(m){ return '<span class="o-code">='+esc(m[1])+'=</span>'; }},
     { re: /~([^~\r\n]+)~/,    fn: function(m){ return '<span class="o-verb">~'+esc(m[1])+'~</span>'; }},
     { re: /\+([^+\r\n]+)\+/,  fn: function(m){ return '<span class="o-strike">+'+esc(m[1])+'+'+'</span>'; }},
