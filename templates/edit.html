@@ -613,7 +613,8 @@ function applyShortcut(action) {
     case 'bold':      wrapSelection('*', '*');     break;
     case 'italic':    wrapSelection('/', '/');     break;
     case 'underline': wrapSelection('_', '_');     break;
-    case 'code':      wrapSelection('=', '=');     break;
+    case 'code':      wrapSelection('~', '~');     break;
+    case 'verb':      wrapSelection('=', '=');     break;
     case 'strike':    wrapSelection('+', '+');     break;
     case 'link':      insertLink();                break;
     case 'h1':        setHeading(1);               break;
@@ -665,6 +666,7 @@ editor.addEventListener('keydown', function(e) {
     // Shift combos must be checked before their plain counterparts
     if      ((e.key === 'b' || e.key === 'B') && e.shiftKey)  action = 'codeblock';
     else if ((e.key === 'i' || e.key === 'I') && e.shiftKey)  action = 'code';
+    else if ((e.key === 'm' || e.key === 'M') && e.shiftKey)  action = 'verb';
     else if ((e.key === 's' || e.key === 'S') && e.shiftKey)  action = 'strike';
     else if ((e.key === 'n' || e.key === 'N') && e.shiftKey)  action = 'notelink';
     else if ((e.key === 'e' || e.key === 'E') && e.shiftKey)  action = 'preview';
