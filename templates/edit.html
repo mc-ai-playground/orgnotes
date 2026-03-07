@@ -872,8 +872,8 @@ editor.addEventListener('keydown', function(e) {
     else if (e.key === '1')                                    action = 'h1';
     else if (e.key === '2')                                    action = 'h2';
     else if (e.key === '3')                                    action = 'h3';
-    else if (e.key === 'ArrowLeft'  && !e.shiftKey)            action = 'hdown';
-    else if (e.key === 'ArrowRight' && !e.shiftKey)            action = 'hup';
+    else if (e.key === '<')                                    action = 'hdown';
+    else if (e.key === '>')                                    action = 'hup';
     else if (e.key === '/')                                    action = 'help';
     else if (e.key === '.')                                    action = 'date';
     if (action) { e.preventDefault(); applyShortcut(action); return; }
