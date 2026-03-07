@@ -227,8 +227,8 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 99px; }
 
-/* ── Hamburger + FAB (desktop: hidden, shown via media query below) ── */
-#menu-btn, #fab-menu { display: none; }
+/* ── Hamburger (desktop: hidden, shown via media query below) ── */
+#menu-btn { display: none; }
 
 /* ── Responsive / Mobile ── */
 @media (max-width: 700px) {
@@ -302,21 +302,6 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
   /* Empty state */
   .empty { padding: 2rem 1.2rem; }
 
-  /* Floating sidebar toggle — visible when sidebar is closed */
-  #fab-menu {
-    display: flex; align-items: center; justify-content: center; align-items: center; justify-content: center;
-    position: fixed; bottom: 1.2rem; left: 1.2rem;
-    width: 44px; height: 44px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 50%;
-    box-shadow: 0 2px 12px rgba(0,0,0,.4);
-    font-size: 1.1rem; color: var(--dim);
-    cursor: pointer; z-index: 198;
-    transition: opacity .2s, transform .2s;
-  }
-  #fab-menu:hover { color: var(--accent); border-color: var(--accent); }
-  #fab-menu.hidden { opacity: 0; pointer-events: none; transform: scale(.8); }
 }
 
 /* ── Theme toggle ── */
@@ -418,7 +403,6 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 <body>
 {{template "body" .}}
 <div id="sidebar-scrim" onclick="closeSidebar()"></div>
-<button id="fab-menu" class="hidden" onclick="openSidebar()" aria-label="Open menu">☰</button>
 <div id="notif"></div>
 <script>
 function notify(msg, color) {
@@ -442,14 +426,10 @@ function setTheme(light) {
 function openSidebar() {
   document.querySelector('.sidebar').classList.add('open');
   document.getElementById('sidebar-scrim').classList.add('open');
-  var fab = document.getElementById('fab-menu');
-  if (fab) fab.classList.add('hidden');
 }
 function closeSidebar() {
   document.querySelector('.sidebar').classList.remove('open');
   document.getElementById('sidebar-scrim').classList.remove('open');
-  var fab = document.getElementById('fab-menu');
-  if (fab) fab.classList.remove('hidden');
 }
 // Close sidebar when a note link is tapped on mobile
 document.addEventListener('click', function(e) {
@@ -548,21 +528,6 @@ document.addEventListener('click', function(e) {
     }
   });
 }, true);
-// Show FAB only on mobile (sidebar hidden)
-(function() {
-  var fab = document.getElementById('fab-menu');
-  if (!fab) return;
-  // Only activate FAB behaviour on narrow screens
-  function checkWidth() {
-    if (window.innerWidth <= 700) {
-      fab.classList.remove('hidden');
-    } else {
-      fab.classList.add('hidden');
-    }
-  }
-  checkWidth();
-  window.addEventListener('resize', checkWidth);
-})();
 </script>
 
 <!-- Shared note picker overlay (used by G/V on view/index and Ctrl+Shift+N on edit) -->
