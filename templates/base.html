@@ -484,6 +484,14 @@ document.addEventListener('click', function(e) {
   var item = e.target.closest('.note-item, .new-btn');
   if (item && mqMobile.matches) closeSidebar();
 });
+// Toggle sidebar with 'b' on desktop (non-edit pages only)
+if (typeof NOTE_SLUG === 'undefined') {
+  document.addEventListener('keydown', function(e) {
+    if (mqMobile.matches) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'b') toggleSidebar();
+  });
+}
 // Restore desktop sidebar collapsed state from localStorage
 (function() {
   if (localStorage.getItem('sidebar-collapsed') === '1') {
