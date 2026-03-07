@@ -166,7 +166,7 @@ html.light .my-identity:hover { background: rgba(0,0,0,.06); }
   {{template "sidebar" .}}
   <main class="main">
     <div class="toolbar">
-      <button id="menu-btn" onclick="openSidebar()" aria-label="Menu">☰</button>
+      <button id="menu-btn" onclick="toggleSidebar()" aria-label="Menu">☰</button>
       <span class="toolbar-title" id="toolbarTitle">{{if .Note.ID}}{{.Note.Title}}{{else}}New Note{{end}}</span>
       <span class="save-status saved" id="saveStatus">saved</span>
       <div id="presence"></div>

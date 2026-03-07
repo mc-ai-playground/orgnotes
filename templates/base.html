@@ -55,7 +55,11 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
   background: var(--surface);
   border-right: 1px solid var(--border);
   display: flex; flex-direction: column;
-  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  position: sticky; top: 0; height: 100vh;
+}
+.sidebar-body {
+  flex: 1; overflow-y: auto;
+  display: flex; flex-direction: column;
 }
 
 .sidebar-header {
@@ -227,8 +231,51 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 99px; }
 
-/* ── Hamburger (desktop: hidden, shown via media query below) ── */
-#menu-btn { display: none; }
+/* ── Hamburger (mobile only) ── */
+#menu-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px;
+  background: transparent; border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--dim); font-size: 1rem; line-height: 1;
+  flex-shrink: 0; cursor: pointer;
+}
+#menu-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Sidebar rail toggle (desktop only) ── */
+#sidebar-rail-btn { display: none; }
+
+/* ── Desktop sidebar collapse ── */
+@media (min-width: 701px) {
+  #menu-btn { display: none; }
+  .sidebar { overflow: visible; }
+  /* Expanded: flat button inside the header, aligned right */
+  .sidebar-header { padding-right: 44px; }
+  #sidebar-rail-btn {
+    display: flex; align-items: center; justify-content: center;
+    position: absolute; right: 10px; top: 17px; z-index: 10;
+    width: 28px; height: 28px;
+    background: transparent; border: none; border-radius: 3px;
+    color: var(--dim); font-size: 1.15rem;
+    cursor: pointer; flex-shrink: 0;
+    transition: color .15s;
+  }
+  #sidebar-rail-btn:hover { color: var(--accent); }
+  #sidebar-rail-btn::after { content: '‹'; display: block; line-height: 1; margin-top: -.1em; }
+  /* Collapsed: hide rail btn; show menu-btn in toolbar as flat › */
+  .shell.sidebar-collapsed #sidebar-rail-btn { display: none; }
+  .shell.sidebar-collapsed #menu-btn {
+    display: inline-flex;
+    width: auto; height: auto; padding: 0; margin-left: -.8rem;
+    background: transparent; border: none;
+    color: var(--dim); font-size: 0;
+    transition: color .15s;
+  }
+  .shell.sidebar-collapsed #menu-btn::after { content: '›'; font-size: 1.15rem; display: block; line-height: 1; margin-top: -.1em; }
+  .shell.sidebar-collapsed #menu-btn:hover { border-color: transparent; color: var(--accent); }
+  .shell.sidebar-collapsed .sidebar { width: 10px; min-width: 10px; }
+  .shell.sidebar-collapsed .sidebar-body { display: none; }
+}
 
 /* ── Responsive / Mobile ── */
 @media (max-width: 700px) {
@@ -251,17 +298,6 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
     background: rgba(0,0,0,.45);
   }
   #sidebar-scrim.open { display: block; }
-
-  /* Hamburger button — shown only on mobile */
-  #menu-btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 32px; height: 32px;
-    background: transparent; border: 1px solid var(--border);
-    border-radius: var(--radius); cursor: pointer;
-    color: var(--dim); font-size: 1rem; line-height: 1;
-    flex-shrink: 0;
-  }
-  #menu-btn:hover { border-color: var(--accent); color: var(--accent); }
 
   /* Main fills full width */
   .main { width: 100%; }
@@ -423,6 +459,8 @@ function setTheme(light) {
     if (typeof doPreview === 'function') doPreview();
   }
 }
+var mqMobile = window.matchMedia('(max-width: 700px)');
+
 function openSidebar() {
   document.querySelector('.sidebar').classList.add('open');
   document.getElementById('sidebar-scrim').classList.add('open');
@@ -431,11 +469,27 @@ function closeSidebar() {
   document.querySelector('.sidebar').classList.remove('open');
   document.getElementById('sidebar-scrim').classList.remove('open');
 }
+function toggleSidebar() {
+  if (mqMobile.matches) {
+    var open = document.querySelector('.sidebar').classList.contains('open');
+    if (open) closeSidebar(); else openSidebar();
+  } else {
+    var shell = document.querySelector('.shell');
+    var collapsed = shell.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('sidebar-collapsed', collapsed ? '1' : '0');
+  }
+}
 // Close sidebar when a note link is tapped on mobile
 document.addEventListener('click', function(e) {
   var item = e.target.closest('.note-item, .new-btn');
-  if (item) closeSidebar();
+  if (item && mqMobile.matches) closeSidebar();
 });
+// Restore desktop sidebar collapsed state from localStorage
+(function() {
+  if (localStorage.getItem('sidebar-collapsed') === '1') {
+    document.querySelector('.shell').classList.add('sidebar-collapsed');
+  }
+})();
 
 // ── Global sidebar event listener ────────────────────────────────────────
 // Opens a lightweight WS to /ws/_global on non-edit pages so sidebar updates

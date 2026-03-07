@@ -15,7 +15,7 @@
   {{template "sidebar" .}}
   <main class="main">
     <div class="toolbar">
-      <button id="menu-btn" onclick="openSidebar()" aria-label="Menu">☰</button>
+      <button id="menu-btn" onclick="toggleSidebar()" aria-label="Menu">☰</button>
       <span class="toolbar-title" id="viewTitle">{{.Note.Title}}</span>
       <span id="live-badge" class="live-badge" style="display:none" title="Being edited live">● live</span>
       <a class="tb-btn" href="/edit/{{.Note.Slug}}" id="editLink">Edit</a>
