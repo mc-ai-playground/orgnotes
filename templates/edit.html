@@ -46,6 +46,9 @@
 .o-bullet      { color:var(--accent);  font-weight:700; }
 .o-todo        { color:var(--red);     font-weight:700; }
 .o-done        { color:var(--accent2); font-weight:700; }
+.o-sched       { color:var(--accent2); font-weight:700; }
+.o-deadline    { color:var(--red);     font-weight:700; }
+.o-date        { color:var(--accent); }
 .o-comment     { color:var(--muted);   font-style:italic; }
 
 /* ── Autocomplete ── */
@@ -294,6 +297,9 @@ function inlineHL(s){
     { re: /=([^=\r\n]+)=/,    fn: function(m){ return '<span class="o-code">='+esc(m[1])+'=</span>'; }},
     { re: /~([^~\r\n]+)~/,    fn: function(m){ return '<span class="o-verb">~'+esc(m[1])+'~</span>'; }},
     { re: /\+([^+\r\n]*[^+\r\n-][^+\r\n]*)\+/,  fn: function(m){ return '<span class="o-strike">+'+esc(m[1])+'+'+'</span>'; }},
+    { re: /SCHEDULED: (<\d{4}-\d{2}-\d{2}[^>\r\n]*>)/, fn: function(m){ return '<span class="o-sched">SCHEDULED: </span><span class="o-date">'+esc(m[1])+'</span>'; }},
+    { re: /DEADLINE: (<\d{4}-\d{2}-\d{2}[^>\r\n]*>)/,  fn: function(m){ return '<span class="o-deadline">DEADLINE: </span><span class="o-date">'+esc(m[1])+'</span>'; }},
+    { re: /<\d{4}-\d{2}-\d{2}[^>\r\n]*>/,              fn: function(m){ return '<span class="o-date">'+esc(m[0])+'</span>'; }},
     { re: /\bTODO\b/,         fn: function(m){ return '<span class="o-todo">TODO</span>'; }},
     { re: /\bDONE\b/,         fn: function(m){ return '<span class="o-done">DONE</span>'; }},
   ];
